@@ -1,4 +1,4 @@
-# HomeIPHunter · 家宽猎手（原型 0.1.4）
+# HomeIPHunter · 家宽猎手（原型 0.1.5）
 
 > 原 FreeVPNGatePanel 原型，2026-12-06 改名为 HomeIPHunter · 家宽猎手；源码目录暂仍为 `~/workspace/FreeVPNGatePanel`，建仓时再迁移。
 
@@ -17,8 +17,16 @@ VPN Gate 一键家宽提取工具：打开就拉实时列表、按疑似住宅�
 - 导出：修复版 .ovpn（`data-ciphers` 扩为 `AES-128-CBC:AES-256-GCM:AES-128-GCM`，`resolv=retry` 修为 `resolv-retry`）+ 原版 `.orig.ovpn`；一键打包能连通的前 6 个 zip（够数时不取测不通的）。
 - 真握手探活（0.1.3 轻档）：发 OpenVPN Hard Reset 探针包（TCP/UDP 都测，并发 ≤8、单节点 ≤5 秒），收到 Server Reset 算「已握手」（协议层活着，不等于能转发流量）；TCP 连上无响应标「端口通未握手」；UDP 无响应标「未测出」（tls-auth 服务端会静默，不要当死节点）；TCP 连不上标「测不通」。约四成节点握手失败属正常，最终以导入实测为准。节点 ID 解析时定死不重编号，排序按当前连通结果动态调整，下载不错位。
 - 按钮反馈（0.1.4）：点「筛选 / 重新拉取列表 / 一键打包」立刻禁用按钮防重复点并持续提示进度；筛选完提示显示个数，拉取完提示总数与已握手数，失败红字提示错误原文；打包用 fetch 下载 zip，提示能被看到。
+- 获取列表动态文案（0.1.5）：没数据时按钮叫「获取列表」、有数据时叫「重新拉取列表」；首次打开自动拉取期间状态行显示「正在获取列表…」，拉源失败且无列表时提示先开代理再点「获取列表」。
 - 面板：`127.0.0.1:8766`（环境变量 `FVG_LISTEN` 可改），无 confirm/alert，退出后台两步确认。
 - 离线模式：`FVG_OFFLINE_CSV=路径` 时不联网，读本地 CSV（测试用）。
+
+## 需要的软件（下载）
+
+导出的 .ovpn 要导入下面两个软件之一使用（本工具本身不连 VPN）：
+
+- usque-app（Windows 链式代理路线）：[GitHub 发布页](https://github.com/GeorgeXie2333/usque-app/releases)（Windows 下 windows-x64 的 exe；日常用正式版，测端点订阅可用 beta）。
+- OpenVPN Connect（手机/电脑直连路线）：[官网下载页](http://openvpn.net/client/)（Windows 在官网下；安卓/iOS 在应用商店搜 OpenVPN Connect）。
 
 ## 本地构建
 
