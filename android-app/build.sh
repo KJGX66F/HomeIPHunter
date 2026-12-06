@@ -81,6 +81,11 @@ cp build/base.apk build/unsigned.apk
 (cd build/dex && zip -q ../unsigned.apk classes.dex)
 (cd build && zip -q unsigned.apk lib/arm64-v8a/libhomeiphunter.so)
 
+# 交付 APK 文件名带版本号（避免下载目录重名）：VERSION 单一来源 = AndroidManifest 的 versionName 去掉 -prototype 后缀。
+VERSION="${VERSION:-$(sed -n 's/.*android:versionName="\([0-9.]*\)-prototype".*/\1/p' AndroidManifest.xml | head -1)}"
+[ -n "$VERSION" ] || VERSION="0.0.0"
+APK_OUT="build/HomeIPHunter-Android-v${VERSION}-prototype.apk"
+
 # 5) 对齐 + 签名
 # 签名钥匙只从环境变量来，绝不进仓库（仓库里没有任何 keystore 文件）：
 #   KEYSTORE_FILE  钥匙文件路径。CI 由 workflow 把 Secrets 里的 base64 解码到
@@ -103,11 +108,11 @@ fi
 "$BT/apksigner" sign \
     --ks "$KEYSTORE_FILE" --ks-pass "pass:$KEYSTORE_PASS" --key-pass "pass:$KEY_PASS" \
     --ks-key-alias "$KEY_ALIAS" \
-    --out build/HomeIPHunter-android.apk \
+    --out "$APK_OUT" \
     build/aligned.apk
 
 echo "== 完成 =="
-ls -la build/HomeIPHunter-android.apk
-"$BT/apksigner" verify --print-certs build/HomeIPHunter-android.apk
-"$BT/aapt2" dump badging build/HomeIPHunter-android.apk
-sha256sum build/HomeIPHunter-android.apk
+ls -la "$APK_OUT"
+"$BT/apksigner" verify --print-certs "$APK_OUT"
+"$BT/aapt2" dump badging "$APK_OUT"
+sha256sum "$APK_OUT"

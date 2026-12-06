@@ -13,9 +13,11 @@ td,th{border:1px solid #ccc;padding:6px;text-align:left}
 #toast.err{background:#a00}
 .warn{background:#fff8e1;border:1px solid #e6c200;padding:10px;border-radius:8px}
 details{margin:12px 0}
+details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea;border:1px solid #f5c6c0;border-radius:6px;padding:8px 12px}
 </style></head><body>
 <h2>家宽猎手</h2>
 <p>免费家宽节点提取：自动筛 VPN Gate 疑似住宅节点，一键导出 .ovpn。</p>
+<p style="color:#666;font-size:13px;margin:4px 0">本工具开源免费，仅供学习测试，禁止商业使用（出售/收费部署/广告变现）。源码：<a href="https://github.com/KJGX66F/HomeIPHunter" target="_blank" rel="noopener">GitHub</a></p>
 <p><b>三步：</b>① 等列表刷新完、状态行「已握手」数稳定 ② 选国家，点「一键打包能连通的前 6 个」 ③ 按下面教程导入 usque-app 或 OpenVPN Connect。</p>
 <div class="warn"><b>先看提醒：</b>VPN Gate 是志愿者免费节点，约四成握手失败、连上无流量很常见，连不上就换下一个；服务端保留约 2 周日志，没有断线保护（kill switch），<b>不要登银行、支付和重要账号</b>。Ping 是日本筑波测的，不是你家宽实测；「疑似住宅」只是主机名推断，不保证真家宽。</div>
 <p id="status">正在加载…</p>
@@ -31,7 +33,7 @@ details{margin:12px 0}
 </div>
 <table><thead><tr><th>#</th><th>国家</th><th>节点 / IP</th><th>运营商</th><th>Ping*</th><th>在线</th><th>运行天数</th><th>协议</th><th>连通</th><th>下载</th></tr></thead><tbody id="rows"></tbody></table>
 <p>* Ping 为筑波测值。「已握手」只是 OpenVPN 协议层活着（收到服务端 Hard Reset 响应），不等于能转发流量；「未测出」可能是服务端要 tls-auth 静默丢弃探针，不要当死节点；最终以导入实测为准。列表按连通优先排序：已握手在前，端口通未握手/未测出其次，测不通靠后；状态行已握手数还在涨时，等几秒再点筛选或打包。</p>
-<details><summary><b>导入教程（点开看）</b></summary>
+<details><summary>导入教程（点开看）</summary>
 <h4>路线 A：Windows usque-app 链式代理</h4>
 <p>下载 usque-app：<a href="https://github.com/GeorgeXie2333/usque-app/releases" target="_blank" rel="noopener">GitHub 发布页</a>（Windows 下 windows-x64 的 exe；日常用正式版，测端点订阅可用 beta）。</p>
 <ol><li>先关链式代理，确认 WARP 本身能打开普通网站。</li><li>链式代理 → OpenVPN → 导入文件，选下载的 .ovpn（优先非 .orig 版）。</li><li>打开启用开关 → 应用，等显示已连接。</li><li>查出口 IP 变没变，再测普通站和 AI 站；30 秒不通就换下一个。</li></ol>

@@ -6,3 +6,4 @@ android-app/native/*.so
 *.exe
 *.apk
 cache/
+*.zip

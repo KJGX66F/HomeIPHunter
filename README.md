@@ -1,4 +1,4 @@
-# HomeIPHunter · 家宽猎手（原型 0.1.5）
+# HomeIPHunter · 家宽猎手（原型 0.1.6）
 
 > 原 FreeVPNGatePanel 原型，2026-12-06 改名为 HomeIPHunter · 家宽猎手；源码目录暂仍为 `~/workspace/FreeVPNGatePanel`，建仓时再迁移。
 
@@ -31,7 +31,9 @@ VPN Gate 一键家宽提取工具：打开就拉实时列表、按疑似住宅�
 ## 本地构建
 
 Windows 版（需要 Go 1.23+）：双击 `build.bat`，或在 Linux/macOS 跑 `./build.sh`（交叉编译），
-产物 `dist/免费家宽节点提取面板.exe`（GUI 子系统，双击无黑窗口，自动开面板）。
+产物 `dist/家宽猎手.exe`（build.bat 为 ASCII 名 `dist/HomeIPHunter.exe`；GUI 子系统，双击无黑窗口，自动开面板），
+并打包为带版本号的 `HomeIPHunter-Windows-v<版本号>.zip`（版本号单一来源：`server.go` 的 version 字段去掉 `-prototype` 后缀；build.bat 的 VERSION 变量需与之保持一致）。
+安卓交付名为 `HomeIPHunter-Android-v<版本号>-prototype.apk`（版本号取自 AndroidManifest 的 versionName）。交付文件名一律带版本号，避免下载目录出现重名文件。
 
 安卓版：`cd android-app && ./build.sh`（需要 JDK 17、Android SDK、Go，无 Gradle 手工管线）。
 签名钥匙只走环境变量 `KEYSTORE_FILE/KEYSTORE_PASS/KEY_PASS/KEY_ALIAS`，仓库里没有任何 keystore；
