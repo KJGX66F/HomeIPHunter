@@ -1,0 +1,50 @@
+# HomeIPHunter · 家宽猎手（原型 0.1.3）
+
+> 原 FreeVPNGatePanel 原型，2026-12-06 改名为 HomeIPHunter · 家宽猎手；源码目录暂仍为 `~/workspace/FreeVPNGatePanel`，建仓时再迁移。
+
+VPN Gate 一键家宽提取工具：打开就拉实时列表、按疑似住宅规则筛选、一键打包导出 .ovpn，
+再导入 Windows usque-app 链式代理或手机/电脑 OpenVPN Connect。软件本身不连 VPN、不装驱动。
+
+> 状态：**本地原型，未发布**。没有建 GitHub 仓库、没有推送、没有打标签。
+> 未验证项：用户家宽能否拉到 VPN Gate 多路源、真机导入后能否连通、出口是否真住宅，
+> 全部要在真机上测，本机 VM 测试不算数。
+
+## 功能
+
+- 多源兜底（0.1.3）：官方 https → 官方 http → jsdelivr 五端点（cdn/fastly/gcore/testingcf/quantil，优先用镜像 `latest.json` 的 `data_commit` 全 SHA 固定链接，失败回退 `@latest`）→ GitHub Raw（同 commit，`@latest` 时用 main 分支）；每源 8 秒超时，成功须至少 1 个带配置节点。镜像端点与 latest.json 格式已于 2026-12-06 用浏览器复核 vpngate-list-mirror README（schema_version=1、data_commit 全 40 位 SHA、Raw 同 commit 兜底）。
+- 列表缓存（0.1.3）：拉成功后原始 CSV + 元数据落盘（`os.UserCacheDir()/FreeVPNGatePanel`，失败回退程序目录/cache，`FVG_CACHE_DIR` 可覆盖，写不了静默跳过）；启动先展示缓存（来源标 `cache:原源名`）再后台刷新；全源失败保留缓存并报 error + 数据年龄，面板超 30 分钟标黄。
+- 筛选：`public-vpn` 官方大学集群一律排除；`^vpn\d{5,}` / `^vpnv\d+` 标「疑似住宅」（启发式，不保证真住宅）；排序不管协议、能连通优先（已握手 > 端口通未握手/未测出/未测 > 测不通 > 无配置，再按疑似住宅、JP/US/KR、Score 降序）；面板可筛国家/协议/数量/只看疑似住宅。
+- 导出：修复版 .ovpn（`data-ciphers` 扩为 `AES-128-CBC:AES-256-GCM:AES-128-GCM`，`resolv=retry` 修为 `resolv-retry`）+ 原版 `.orig.ovpn`；一键打包能连通的前 6 个 zip（够数时不取测不通的）。
+- 真握手探活（0.1.3 轻档）：发 OpenVPN Hard Reset 探针包（TCP/UDP 都测，并发 ≤8、单节点 ≤5 秒），收到 Server Reset 算「已握手」（协议层活着，不等于能转发流量）；TCP 连上无响应标「端口通未握手」；UDP 无响应标「未测出」（tls-auth 服务端会静默，不要当死节点）；TCP 连不上标「测不通」。约四成节点握手失败属正常，最终以导入实测为准。节点 ID 解析时定死不重编号，排序按当前连通结果动态调整，下载不错位。
+- 面板：`127.0.0.1:8766`（环境变量 `FVG_LISTEN` 可改），无 confirm/alert，退出后台两步确认。
+- 离线模式：`FVG_OFFLINE_CSV=路径` 时不联网，读本地 CSV（测试用）。
+
+## 本地构建
+
+Windows 版（需要 Go 1.23+）：双击 `build.bat`，或在 Linux/macOS 跑 `./build.sh`（交叉编译），
+产物 `dist/免费家宽节点提取面板.exe`（GUI 子系统，双击无黑窗口，自动开面板）。
+
+安卓版：`cd android-app && ./build.sh`（需要 JDK 17、Android SDK、Go，无 Gradle 手工管线）。
+签名钥匙只走环境变量 `KEYSTORE_FILE/KEYSTORE_PASS/KEY_PASS/KEY_ALIAS`，仓库里没有任何 keystore；
+缺钥匙会明确报错。本轮原型 APK 用仓库外的 prototype keystore 签名；
+**正式版签名钥匙等用户定，装正式版前需先卸载原型版。**
+
+发版：`.github/workflows/release.yml` 已备好（推 `v*` 标签才跑，Windows+安卓同 Release），
+本轮未触发，推送/打标签必须等用户批准。
+
+## 风险提醒
+
+VPN Gate 是志愿者免费节点：服务端保留约 2 周日志、无 kill switch、出口 IP 可能被标记。
+不要登录银行/支付/重要账号；连上后先查出口 IP 再用；连不上 30 秒换下一个，不要死磕同一台。
+
+## 测试（本机已跑）
+
+- `go test ./...` 通过（分类、CSV 解析含逗号 Message、修复版导出）。
+- 面板 JS 抽出 `node --check` 通过，且无 confirm/alert。
+- Windows EXE 交叉编译成功（PE32+ GUI x86-64）。
+- 离线 fixture 模式跑通 `/api/nodes`、`/api/ovpn`（含 remote/ca）、`/api/zip`。
+- 安卓原型 APK 构建成功（aapt2/apksigner 校验通过，arm64-v8a）。
+
+## 开源说明
+
+本项目免费开源，仅供学习测试，禁止商业使用（出售、收费部署、广告变现都算商用），详见 [LICENSE](LICENSE)。欢迎二次开发，二次开发同样须遵守非商业条款。

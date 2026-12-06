@@ -1,0 +1,276 @@
+package main
+
+import (
+	"archive/zip"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed panel.html
+var panelHTML string
+
+type store struct {
+	mu        sync.RWMutex
+	nodes     []Node
+	source    string
+	updatedAt time.Time
+	fromCache bool
+	err       string
+}
+
+var st store
+
+// loadCacheIntoStore 启动时先读缓存立即展示（source 标 cache:原源名，
+// updatedAt 用缓存时间），随后 refresh() 后台拉新数据覆盖。
+func loadCacheIntoStore() bool {
+	nodes, src, fetchedAt, err := loadCache()
+	if err != nil {
+		return false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if len(st.nodes) > 0 {
+		return false
+	}
+	st.nodes, st.source, st.updatedAt, st.fromCache = nodes, src, fetchedAt, true
+	return true
+}
+
+func refresh() error {
+	// store 为空时先用缓存垫底，全部源失败时保留缓存数据并报 error + 数据年龄
+	loadCacheIntoStore()
+	res, err := loadNodes()
+	if err != nil {
+		st.mu.Lock()
+		st.err = err.Error()
+		st.mu.Unlock()
+		return err
+	}
+	nodes, src := res.nodes, res.source
+	// 先立即写 store，用户刷新完成即可打包；握手探活在后台跑完再回写 Reach，
+	// 避免刷新未完成时点打包拿到空列表（真机反馈 picks=0）。
+	st.mu.Lock()
+	st.nodes, st.source, st.updatedAt, st.fromCache, st.err = nodes, src, res.fetchedAt, res.fromCache, ""
+	gen := st.updatedAt
+	st.mu.Unlock()
+	go func() {
+		// 在副本上测，避免和 filtered/findNode 的读竞态
+		cp := make([]Node, len(nodes))
+		copy(cp, nodes)
+		// 已排除的机房节点不参与探活，省流量（probeAll 内已跳过）
+		probeAll(cp)
+		reach := make(map[int]string, len(cp))
+		for _, n := range cp {
+			reach[n.ID] = n.Reach
+		}
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		if !st.updatedAt.Equal(gen) {
+			return // 已有更新的一轮刷新，丢弃旧结果
+		}
+		for i := range st.nodes {
+			if r, ok := reach[st.nodes[i].ID]; ok {
+				st.nodes[i].Reach = r
+			}
+		}
+		// Reach 回写后不重新编号：ID 在解析时定死、终身对应同一节点，
+		// 显示/打包顺序由 filtered() 每次按当前 Reach 动态排序，
+		// 避免重编号后旧面板的 /api/ovpn?id= 下载错位。
+	}()
+	return nil
+}
+
+func countHasConfig(nodes []Node) int {
+	c := 0
+	for _, n := range nodes {
+		if n.HasConfig {
+			c++
+		}
+	}
+	return c
+}
+
+func countTcpOK(nodes []Node) int {
+	c := 0
+	for _, n := range nodes {
+		if n.Reach == "tcp-ok" {
+			c++
+		}
+	}
+	return c
+}
+
+func countHandshakeOK(nodes []Node) int {
+	c := 0
+	for _, n := range nodes {
+		if n.Reach == "handshake-ok" {
+			c++
+		}
+	}
+	return c
+}
+
+func writeJSON(w http.ResponseWriter, v interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	json.NewEncoder(w).Encode(v)
+}
+
+func filtered(cc, proto string, residential bool, limit int) []Node {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	var out []Node
+	for _, n := range st.nodes {
+		if n.Class == "datacenter" {
+			continue // 官方大学集群一律不展示
+		}
+		if residential && n.Class != "residential" {
+			continue
+		}
+		if cc != "" && n.Country != cc {
+			continue
+		}
+		if proto != "" && n.Proto != proto {
+			continue
+		}
+		out = append(out, n)
+	}
+	// 每次按当前 Reach 动态排序（能连通优先），ID 不动、只改显示/打包顺序，
+	// 保证 /api/ovpn?id= 永远对应同一节点。排序后再截 limit，
+	// 避免先截断把排在后面的 tcp-ok 节点漏掉。
+	sortNodes(out)
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	if out == nil {
+		out = []Node{}
+	}
+	return out
+}
+
+func findNode(id int) *Node {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	for i := range st.nodes {
+		if st.nodes[i].ID == id {
+			n := st.nodes[i]
+			return &n
+		}
+	}
+	return nil
+}
+
+func serve(addr string) error {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, panelHTML)
+	})
+	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
+		st.mu.RLock()
+		defer st.mu.RUnlock()
+		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.3-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "error": st.err})
+	})
+	mux.HandleFunc("/api/nodes", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		if limit <= 0 {
+			limit = 30
+		}
+		nodes := filtered(strings.ToUpper(q.Get("cc")), strings.ToLower(q.Get("proto")), q.Get("residential") == "1", limit)
+		st.mu.RLock()
+		total, src, upd, errStr, hasCfg, tcpOk, hsOk, age, fromCache := len(st.nodes), st.source, st.updatedAt.Format("2006-01-02 15:04:05"), st.err, countHasConfig(st.nodes), countTcpOK(st.nodes), countHandshakeOK(st.nodes), cacheAgeSec(st.updatedAt, time.Now()), st.fromCache
+		st.mu.RUnlock()
+		writeJSON(w, map[string]interface{}{"total": total, "hasConfig": hasCfg, "tcpOk": tcpOk, "handshakeOk": hsOk, "source": src, "updatedAt": upd, "cacheAgeSec": age, "fromCache": fromCache, "error": errStr, "nodes": nodes})
+	})
+	mux.HandleFunc("/api/refresh", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		err := refresh()
+		st.mu.RLock()
+		total := len(st.nodes)
+		st.mu.RUnlock()
+		if err != nil {
+			writeJSON(w, map[string]interface{}{"ok": false, "error": err.Error(), "total": total})
+			return
+		}
+		writeJSON(w, map[string]interface{}{"ok": true, "total": total})
+	})
+	mux.HandleFunc("/api/ovpn", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.Atoi(r.URL.Query().Get("id"))
+		n := findNode(id)
+		if n == nil || !n.HasConfig {
+			http.Error(w, "node not found or no config", 404)
+			return
+		}
+		orig := r.URL.Query().Get("orig") == "1"
+		body := n.cfgOrig
+		if !orig {
+			body = fixConfig(body)
+		}
+		w.Header().Set("Content-Type", "application/x-openvpn-profile")
+		w.Header().Set("Content-Disposition", "attachment; filename=\""+n.fileName(orig)+"\"")
+		fmt.Fprint(w, body)
+	})
+	mux.HandleFunc("/api/zip", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		var picks []Node
+		if ids := q.Get("ids"); ids != "" {
+			for _, s := range strings.Split(ids, ",") {
+				id, _ := strconv.Atoi(strings.TrimSpace(s))
+				if n := findNode(id); n != nil && n.HasConfig {
+					picks = append(picks, *n)
+				}
+			}
+		} else {
+			topN, _ := strconv.Atoi(q.Get("topN"))
+			if topN <= 0 {
+				topN = 6
+			}
+			for _, n := range filtered(strings.ToUpper(q.Get("cc")), strings.ToLower(q.Get("proto")), q.Get("residential") == "1", 0) {
+				if n.HasConfig {
+					picks = append(picks, n)
+					if len(picks) >= topN {
+						break
+					}
+				}
+			}
+		}
+		if len(picks) == 0 {
+			http.Error(w, "no nodes with config", 404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", "attachment; filename=\"HomeIPHunter-ovpn.zip\"")
+		zw := zip.NewWriter(w)
+		defer zw.Close()
+		for _, n := range picks {
+			fw, _ := zw.Create(n.fileName(false))
+			fmt.Fprint(fw, fixConfig(n.cfgOrig))
+			fw2, _ := zw.Create(n.fileName(true))
+			fmt.Fprint(fw2, n.cfgOrig)
+		}
+	})
+	mux.HandleFunc("/api/exit", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		writeJSON(w, map[string]interface{}{"ok": true})
+		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
+	})
+	fmt.Println("HomeIPHunter listening on http://" + addr)
+	return http.ListenAndServe(addr, mux)
+}

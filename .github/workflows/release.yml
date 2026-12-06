@@ -1,0 +1,100 @@
+name: Build & Release
+
+# 推送 v* 标签时自动构建 Windows 版与安卓版，并发布到同一个 Release，
+# 例如：git tag v1.3.0 && git push origin v1.3.0
+# 结构：两个构建 job 各自上传 artifact，最后的 release job 汇总发布；
+# 任一构建失败，release job 不会运行，不会发出缺资产的半成品 Release。
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $env:CGO_ENABLED = "0"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o "dist/家宽猎手.exe" .
+          Copy-Item "停止后台.bat" dist/
+          Copy-Item "使用说明.txt" dist/
+          Compress-Archive -Path dist/* -DestinationPath "HomeIPHunter-Windows.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: HomeIPHunter-Windows.zip
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # runner 自带 Android SDK（ANDROID_HOME 已设），工具链定位全走
+      # android-app/build.sh 内的环境变量路径，与本地构建同一脚本。
+      # 签名钥匙只存在于仓库 Secrets：解码到 runner 临时目录，
+      # 密码以环境变量注入 build.sh，全程不落仓库、不回显。
+      - name: Restore signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/freevpngatepanel-release.keystore"
+
+      - name: Build APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/freevpngatepanel-release.keystore
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: freevpngatepanel
+        run: |
+          cd android-app && ./build.sh
+          cp build/HomeIPHunter-android.apk ../HomeIPHunter-Android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: HomeIPHunter-Android.apk
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            assets/HomeIPHunter-Windows.zip
+            assets/HomeIPHunter-Android.apk
+          body: |
+            **Windows 版**：下载 `HomeIPHunter-Windows.zip` 解压，双击 `家宽猎手.exe`，浏览器会自动打开面板。首次运行若被 SmartScreen 拦截，点「更多信息 → 仍要运行」。
+
+            **安卓版**：下载 `HomeIPHunter-Android.apk` 传到手机安装，打开 App 等列表刷新后一键打包下载 .ovpn，再导入 OpenVPN Connect。原型版升级正式版前请先卸载原型版。
+
+            本项目免费开源，仅供学习测试，严禁商用。VPN Gate 为志愿者免费节点，约四成握手失败，服务端保留约2周日志，不要登录银行/重要账号。

@@ -1,0 +1,8 @@
+dist/
+android-app/build/
+android-app/native/*.so
+*.keystore
+*.jks
+*.exe
+*.apk
+cache/
