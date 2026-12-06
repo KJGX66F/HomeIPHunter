@@ -31,8 +31,9 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <button id="btnFilter">筛选</button>
 <button id="btnRefresh">获取列表</button>
 <button id="btnZip">一键打包能连通的前 6 个</button>
-<button id="btnZipCopy">复制打包链接</button>
+<button id="btnClear">清除列表</button>
 <button id="btnExit">退出后台</button>
+<label title="打开后关掉这个页面，后台约 5 秒后自动退出；刷新页面不会误退"><input id="autoExit" type="checkbox"> 关闭页面自动退出后台</label>
 <p id="zipUrl"></p>
 </div>
 <table><thead><tr><th>#</th><th>国家</th><th>节点 / IP</th><th>运营商</th><th>Ping*</th><th>在线</th><th>运行天数</th><th>协议</th><th>连通</th><th>下载</th></tr></thead><tbody id="rows"></tbody></table>
@@ -45,7 +46,8 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <div class="warn"><b>国内不建议使用：</b>OpenVPN Connect 是直连，国内基本连不上，关掉前置代理就不能用。仅适合海外网络，或你已经有能用的前置代理时再走这条；国内日常请用上面的路线 A（usque-app）。</div>
 <p>下载 OpenVPN Connect：<a href="http://openvpn.net/client/" target="_blank" rel="noopener">官网下载页</a>（Windows 在官网下；安卓/iOS 在应用商店搜 OpenVPN Connect）。</p>
 <ol><li>安装官方 OpenVPN Connect，把 .ovpn 传到设备后在 App 里导入配置文件。</li><li>提示账号时填 vpn / vpn。</li><li>点连接并允许 VPN 权限，等 Connected。</li><li>同样查出口 IP、测普通站和 AI 站；不通就断开换下一个。手机一次只能开一个 VPN，其他代理 App 先关。</li></ol>
-<p>手机上下载文件难找时：每行「复制链接」或上方「复制打包链接」可复制下载 URL，粘贴到浏览器打开即可下载（安卓版下载会存到「下载/HomeIPHunter」目录并提示路径）；也可把链接粘贴到支持 URL 导入的客户端。</p>
+<p>手机上下载文件难找时：每行「复制链接」可复制下载 URL，上方「打包链接」原文也可长按复制，粘贴到浏览器打开即可下载（安卓版下载会存到「下载/HomeIPHunter」目录并提示路径）；也可把链接粘贴到支持 URL 导入的客户端。</p>
+<p>「关闭页面自动退出后台」开关：打开后关掉这个页面，后台约 5 秒后自动退出（刷新页面会恢复心跳，不会误退）；默认关闭，关页面后台照常运行。</p>
 <p>判定标准：显示已连接不算通，必须出口 IP 变了 + 普通站能开。连上无流量直接换节点，不要死磕同一台。</p>
 </details>
 <div id="toast"></div>
@@ -211,7 +213,51 @@ btnZip.onclick = function(){
     toast('打包失败，请重试', 5000, true);
   });
 };
-document.getElementById('btnZipCopy').onclick = function(){ copyText(zipUrl()); };
+var clearArmed = false;
+document.getElementById('btnClear').onclick = function(){
+  var b = this;
+  if(!clearArmed){
+    clearArmed = true;
+    b.textContent = '再点一次确认清除';
+    toast('再点一次「确认清除」会清空列表和缓存', 3000);
+    setTimeout(function(){ clearArmed = false; b.textContent = '清除列表'; }, 5000);
+    return;
+  }
+  clearArmed = false;
+  b.textContent = '清除列表';
+  setBusy(b, true, '清除中…');
+  fetch('/api/clear',{method:'POST'}).then(function(r){return r.json();}).then(function(d){
+    setBusy(b, false);
+    if(d.ok){
+      toast('列表已清除', 3000);
+      autoLoad();
+    } else {
+      toast('清除失败，请重试', 5000, true);
+    }
+  }).catch(function(e){
+    setBusy(b, false);
+    toast('清除失败，请重试', 5000, true);
+  });
+};
+// 关闭页面自动退出：开关存 localStorage；打开时每 2 秒发心跳，服务端约 5 秒没心跳就退出。
+// 刷新页面时新页面会恢复心跳，不会误退；关掉页面/浏览器后心跳停止，后台自动退出。
+var hbTimer = null;
+function sendHeartbeat(on){
+  fetch('/api/heartbeat?autoExit='+(on?'1':'0'),{method:'POST'}).catch(function(){});
+}
+function setAutoExit(on){
+  try{ localStorage.setItem('fvgAutoExit', on ? '1' : '0'); }catch(e){}
+  if(hbTimer){ clearInterval(hbTimer); hbTimer = null; }
+  sendHeartbeat(on);
+  if(on){ hbTimer = setInterval(function(){ sendHeartbeat(true); }, 2000); }
+}
+var autoExitBox = document.getElementById('autoExit');
+try{ autoExitBox.checked = localStorage.getItem('fvgAutoExit') === '1'; }catch(e){}
+autoExitBox.addEventListener('change', function(){
+  setAutoExit(autoExitBox.checked);
+  toast(autoExitBox.checked ? '已开启：关掉页面约 5 秒后后台自动退出（刷新不误退）' : '已关闭：关页面后台照常运行', 3000);
+});
+if(autoExitBox.checked) setAutoExit(true);
 document.getElementById('rows').addEventListener('click', function(ev){
   var b = ev.target && ev.target.closest ? ev.target.closest('[data-copy]') : null;
   if(b) copyText(b.getAttribute('data-copy'));

@@ -23,9 +23,86 @@ type store struct {
 	updatedAt time.Time
 	fromCache bool
 	err       string
+	gen       uint64 // 代次：每次成功写列表或清除都 +1，旧 refresh 据此丢弃回写
 }
 
 var st store
+
+func currentGen() uint64 {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	return st.gen
+}
+
+// applyRefreshResult 把一轮拉源结果写进 store；若拉源期间代次变了
+// （比如用户点了「清除列表」），丢弃本轮结果不回写，返回 ok=false。
+// 成功时返回本轮的 updatedAt（探活 goroutine 用它校验是否已被更新一轮取代）。
+func applyRefreshResult(genAtStart uint64, res loadResult) (time.Time, bool) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.gen != genAtStart {
+		return time.Time{}, false
+	}
+	st.nodes, st.source, st.updatedAt, st.fromCache, st.err = res.nodes, res.source, res.fetchedAt, res.fromCache, ""
+	st.gen++
+	return st.updatedAt, true
+}
+
+// clearStore 清除列表：清空内存节点并删磁盘缓存，代次 +1 让在跑的旧 refresh 不回写。
+func clearStore() {
+	st.mu.Lock()
+	st.nodes, st.source, st.updatedAt, st.fromCache, st.err = nil, "", time.Time{}, false, ""
+	st.gen++
+	st.mu.Unlock()
+	csvPath, metaPath := cachePaths()
+	_ = os.Remove(csvPath)
+	_ = os.Remove(metaPath)
+}
+
+// --- 关闭页面自动退出（心跳） ---
+// 面板开关打开时每 2 秒发一次心跳；服务端记录最后心跳，
+// 超过 hbTimeout 没心跳就退出。刷新页面时新页面几秒内恢复心跳，不会误退。
+var (
+	hbMu       sync.Mutex
+	hbEnabled  bool
+	hbSeen     bool
+	hbLast     time.Time
+	hbTimeout  = 5 * time.Second
+	hbNow      = time.Now
+	exitProcess = func() { os.Exit(0) }
+)
+
+func recordHeartbeat(enabled bool, now time.Time) {
+	hbMu.Lock()
+	defer hbMu.Unlock()
+	hbEnabled = enabled
+	if enabled {
+		hbSeen = true
+		hbLast = now
+	}
+}
+
+func shouldAutoExit(now time.Time) bool {
+	hbMu.Lock()
+	defer hbMu.Unlock()
+	return hbEnabled && hbSeen && now.Sub(hbLast) > hbTimeout
+}
+
+func resetHeartbeat() {
+	hbMu.Lock()
+	defer hbMu.Unlock()
+	hbEnabled, hbSeen, hbLast = false, false, time.Time{}
+}
+
+func heartbeatWatcher() {
+	for {
+		time.Sleep(time.Second)
+		if shouldAutoExit(hbNow()) {
+			exitProcess()
+			return
+		}
+	}
+}
 
 // loadCacheIntoStore 启动时先读缓存立即展示（source 标 cache:原源名，
 // updatedAt 用缓存时间），随后 refresh() 后台拉新数据覆盖。
@@ -46,20 +123,24 @@ func loadCacheIntoStore() bool {
 func refresh() error {
 	// store 为空时先用缓存垫底，全部源失败时保留缓存数据并报 error + 数据年龄
 	loadCacheIntoStore()
+	genAtStart := currentGen()
 	res, err := loadNodes()
 	if err != nil {
 		st.mu.Lock()
-		st.err = err.Error()
+		if st.gen == genAtStart { // 拉源期间被清除过就别把错误写回去
+			st.err = err.Error()
+		}
 		st.mu.Unlock()
 		return err
 	}
-	nodes, src := res.nodes, res.source
+	nodes := res.nodes
 	// 先立即写 store，用户刷新完成即可打包；握手探活在后台跑完再回写 Reach，
 	// 避免刷新未完成时点打包拿到空列表（真机反馈 picks=0）。
-	st.mu.Lock()
-	st.nodes, st.source, st.updatedAt, st.fromCache, st.err = nodes, src, res.fetchedAt, res.fromCache, ""
-	gen := st.updatedAt
-	st.mu.Unlock()
+	// 拉源期间用户清除了列表（代次变了）就整轮丢弃，不回写。
+	gen, ok := applyRefreshResult(genAtStart, res)
+	if !ok {
+		return nil
+	}
 	go func() {
 		// 在副本上测，避免和 filtered/findNode 的读竞态
 		cp := make([]Node, len(nodes))
@@ -179,7 +260,7 @@ func serve(addr string) error {
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		st.mu.RLock()
 		defer st.mu.RUnlock()
-		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.9-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "dns": dnsStatusLine(), "error": st.err})
+		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.10-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "dns": dnsStatusLine(), "autoExit": func() bool { hbMu.Lock(); defer hbMu.Unlock(); return hbEnabled }(), "error": st.err})
 	})
 	mux.HandleFunc("/api/nodes", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -263,14 +344,33 @@ func serve(addr string) error {
 			fmt.Fprint(fw2, n.cfgOrig)
 		}
 	})
+	mux.HandleFunc("/api/clear", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		clearStore()
+		writeJSON(w, map[string]interface{}{"ok": true, "total": 0})
+	})
+	// 心跳：面板「关闭页面自动退出后台」开关打开时每 2 秒发一次（autoExit=1）；
+	// 关开关时发一次 autoExit=0 停掉服务端自动退出。
+	mux.HandleFunc("/api/heartbeat", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		recordHeartbeat(r.URL.Query().Get("autoExit") == "1", hbNow())
+		writeJSON(w, map[string]interface{}{"ok": true})
+	})
 	mux.HandleFunc("/api/exit", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
 			http.Error(w, "POST only", 405)
 			return
 		}
 		writeJSON(w, map[string]interface{}{"ok": true})
-		go func() { time.Sleep(300 * time.Millisecond); os.Exit(0) }()
+		go func() { time.Sleep(300 * time.Millisecond); exitProcess() }()
 	})
+	go heartbeatWatcher()
 	fmt.Println("HomeIPHunter listening on http://" + addr)
 	return http.ListenAndServe(addr, mux)
 }
