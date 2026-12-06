@@ -295,7 +295,7 @@ func fetchTextTimeout(url string, timeout time.Duration) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; HomeIPHunter/0.1.8)")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; HomeIPHunter/0.1.9)")
 	req.Header.Set("Accept", "text/csv,text/plain,*/*")
 	resp, err := c.Do(req)
 	if err != nil {

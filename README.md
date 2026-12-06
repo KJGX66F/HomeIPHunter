@@ -1,9 +1,9 @@
-# HomeIPHunter · 家宽猎手（原型 0.1.8）
+# HomeIPHunter · 家宽猎手（原型 0.1.9）
 
 > 原 FreeVPNGatePanel 原型，2026-12-06 改名为 HomeIPHunter · 家宽猎手；源码目录暂仍为 `~/workspace/FreeVPNGatePanel`，建仓时再迁移。
 
 VPN Gate 一键家宽提取工具：打开就拉实时列表、按疑似住宅规则筛选、一键打包导出 .ovpn，
-再导入 Windows usque-app 链式代理或手机/电脑 OpenVPN Connect。软件本身不连 VPN、不装驱动。
+再导入 usque-app 链式代理（推荐，Windows + 安卓，手机电脑都能用）。软件本身不连 VPN、不装驱动。
 
 > 状态：**本地原型，未发布**。没有建 GitHub 仓库、没有推送、没有打标签。
 > 未验证项：用户家宽能否拉到 VPN Gate 多路源、真机导入后能否连通、出口是否真住宅，
@@ -23,10 +23,10 @@ VPN Gate 一键家宽提取工具：打开就拉实时列表、按疑似住宅�
 
 ## 需要的软件（下载）
 
-导出的 .ovpn 要导入下面两个软件之一使用（本工具本身不连 VPN）：
+导出的 .ovpn 要导入下面软件使用（本工具本身不连 VPN）：
 
-- usque-app（Windows 链式代理路线）：[GitHub 发布页](https://github.com/GeorgeXie2333/usque-app/releases)（Windows 下 windows-x64 的 exe；日常用正式版，测端点订阅可用 beta）。
-- OpenVPN Connect（手机/电脑直连路线）：[官网下载页](http://openvpn.net/client/)（Windows 在官网下；安卓/iOS 在应用商店搜 OpenVPN Connect）。
+- **usque-app（推荐，Windows + 安卓）**：[GitHub 发布页](https://github.com/GeorgeXie2333/usque-app/releases)（Windows 下 windows-x64 的 exe，安卓下 APK；日常用正式版，测端点订阅可用 beta）。先连 WARP 再链式出口到家宽节点，手机电脑都能用，国内走这条。
+- OpenVPN Connect（备选，**国内不建议使用**）：[官网下载页](http://openvpn.net/client/)（Windows 在官网下；安卓/iOS 在应用商店搜 OpenVPN Connect）。直连在国内基本连不上，关掉前置代理就不能用，仅适合海外网络或已有前置代理时。
 
 ## 本地构建
 
