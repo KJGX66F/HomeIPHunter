@@ -1,4 +1,4 @@
-# HomeIPHunter · 家宽猎手（原型 0.1.6）
+# HomeIPHunter · 家宽猎手（原型 0.1.7）
 
 > 原 FreeVPNGatePanel 原型，2026-12-06 改名为 HomeIPHunter · 家宽猎手；源码目录暂仍为 `~/workspace/FreeVPNGatePanel`，建仓时再迁移。
 

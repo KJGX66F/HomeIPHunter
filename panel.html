@@ -56,6 +56,12 @@ function toast(msg, ms, isErr){
   if(ms>0){ toastTimer=setTimeout(function(){ t.style.display='none'; toastTimer=null; }, ms); }
 }
 function toastHold(msg){ toast(msg, 0, false); }
+// shortErr 把过长的错误原文截成「源名开头…原因尾巴」，状态行红字用；toast 只用短句不用它。
+function shortErr(s){
+  s=String(s==null?'':s);
+  if(s.length<=180) return s;
+  return s.slice(0,70)+'…'+s.slice(-100);
+}
 function setBusy(btn, busy, busyText){
   if(!btn.dataset.origText) btn.dataset.origText = btn.textContent;
   btn.disabled = busy;
@@ -84,12 +90,15 @@ function loadNodes(){
     } else {
       stHtml='共 '+d.total+' 个节点（带配置 '+(d.hasConfig||0)+' 个，已握手 '+(d.handshakeOk||0)+' 个，来源：'+esc(d.source)+(d.fromCache?'，缓存数据':'')+'，更新于 '+esc(d.updatedAt)+'，数据年龄 '+ageText(d.cacheAgeSec)+'）。当前显示 '+d.nodes.length+' 个（连通优先排序）。';
     }
+    if(d.dns){
+      stHtml += '<br><span style="color:#666;font-size:12px">'+esc(d.dns)+'</span>';
+    }
     if(d.total>0 && (d.cacheAgeSec||0)>1800){
       stHtml += '<br><span style="color:#b58900"><b>数据较旧，点「'+btnName+'」刷新</b></span>';
     }
     if(d.total===0 || d.error){
       if(d.error){
-        stHtml += '<br><span style="color:#c00"><b>拉源失败：'+esc(d.error)+'</b></span>';
+        stHtml += '<br><span style="color:#c00"><b>拉源失败：'+esc(shortErr(d.error))+'</b></span>';
       }
       if(d.total===0){
         stHtml += '<br>还没有列表，点「获取列表」拉取（需开代理）。';
@@ -106,7 +115,7 @@ function loadNodes(){
     return d;
   });
 }
-function autoLoad(){ loadNodes().catch(function(e){ toast('加载失败：'+e, 5000, true); }); }
+function autoLoad(){ loadNodes().catch(function(e){ toast('加载失败，先开代理再点「'+refreshBtnName(0)+'」', 5000, true); }); }
 var btnFilter=document.getElementById('btnFilter');
 var btnRefresh=document.getElementById('btnRefresh');
 var btnZip=document.getElementById('btnZip');
@@ -119,7 +128,7 @@ btnFilter.onclick = function(){
     toast('筛选完成，显示 '+d.nodes.length+' 个', 3000);
   }).catch(function(e){
     setBusy(btnFilter, false);
-    toast('筛选失败：'+e, 5000, true);
+    toast('筛选失败，请重试', 5000, true);
   });
 };
 btnRefresh.onclick = function(){
@@ -129,7 +138,7 @@ btnRefresh.onclick = function(){
   fetch('/api/refresh',{method:'POST'}).then(function(r){return r.json();}).then(function(d){
     if(!d.ok){
       setBusy(btnRefresh, false);
-      toast('拉取失败：'+(d.error||'未知错误')+'（当前共 '+(d.total||0)+' 个，可先用缓存数据）', 5000, true);
+      toast('拉取失败：网络/DNS 不通，先开代理再点「'+refreshBtnName(d.total)+'」'+((d.total||0)>0?'（可先用缓存数据）':''), 5000, true);
       autoLoad();
       return;
     }
@@ -140,7 +149,7 @@ btnRefresh.onclick = function(){
     });
   }).catch(function(e){
     setBusy(btnRefresh, false);
-    toast('拉取失败：'+e, 5000, true);
+    toast('拉取失败：网络/DNS 不通，先开代理再点「'+refreshBtnName(0)+'」', 5000, true);
   });
 };
 btnZip.onclick = function(){
@@ -151,7 +160,7 @@ btnZip.onclick = function(){
   fetch('/api/status').then(function(r){return r.json();}).then(function(d){
     if(!d.hasConfig){
       setBusy(btnZip, false);
-      toast(d.error ? '拉源失败：'+d.error+'。先开代理再点「'+refreshBtnName(d.total)+'」' : '还没有带配置的节点，请先点「'+refreshBtnName(d.total)+'」等刷新完成', 5000, true);
+      toast(d.error ? '拉源失败：网络/DNS 不通，先开代理再点「'+refreshBtnName(d.total)+'」' : '还没有带配置的节点，请先点「'+refreshBtnName(d.total)+'」等刷新完成', 5000, true);
       return null;
     }
     var url='/api/zip?topN=6&cc='+encodeURIComponent(cc)+'&proto='+encodeURIComponent(proto)+'&residential=1';
@@ -171,7 +180,7 @@ btnZip.onclick = function(){
     });
   }).catch(function(e){
     setBusy(btnZip, false);
-    toast('打包失败：'+e, 5000, true);
+    toast('打包失败，请重试', 5000, true);
   });
 };
 document.getElementById('btnExit').onclick = function(){

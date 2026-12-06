@@ -38,6 +38,7 @@ func main() {
 		}
 	}
 	if serveMode {
+		installAndroidDNS()  // 安卓模式下先装好 DNS 解析器再做任何拉取；桌面版自动跳过
 		loadCacheIntoStore() // 先展示缓存，后台刷新覆盖
 		go func() { _ = refresh() }()
 		if err := serve(addr); err != nil {
