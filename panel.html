@@ -14,6 +14,8 @@ td,th{border:1px solid #ccc;padding:6px;text-align:left}
 .warn{background:#fff8e1;border:1px solid #e6c200;padding:10px;border-radius:8px}
 details{margin:12px 0}
 details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea;border:1px solid #f5c6c0;border-radius:6px;padding:8px 12px}
+.copybtn{padding:2px 8px;margin:2px;font-size:12px}
+#zipUrl{color:#666;font-size:12px;word-break:break-all;margin:2px 4px}
 </style></head><body>
 <h2>家宽猎手</h2>
 <p>免费家宽节点提取：自动筛 VPN Gate 疑似住宅节点，一键导出 .ovpn。</p>
@@ -29,7 +31,9 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <button id="btnFilter">筛选</button>
 <button id="btnRefresh">获取列表</button>
 <button id="btnZip">一键打包能连通的前 6 个</button>
+<button id="btnZipCopy">复制打包链接</button>
 <button id="btnExit">退出后台</button>
+<p id="zipUrl"></p>
 </div>
 <table><thead><tr><th>#</th><th>国家</th><th>节点 / IP</th><th>运营商</th><th>Ping*</th><th>在线</th><th>运行天数</th><th>协议</th><th>连通</th><th>下载</th></tr></thead><tbody id="rows"></tbody></table>
 <p>* Ping 为筑波测值。「已握手」只是 OpenVPN 协议层活着（收到服务端 Hard Reset 响应），不等于能转发流量；「未测出」可能是服务端要 tls-auth 静默丢弃探针，不要当死节点；最终以导入实测为准。列表按连通优先排序：已握手在前，端口通未握手/未测出其次，测不通靠后；状态行已握手数还在涨时，等几秒再点筛选或打包。</p>
@@ -40,6 +44,7 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <h4>路线 B：手机/电脑 OpenVPN Connect</h4>
 <p>下载 OpenVPN Connect：<a href="http://openvpn.net/client/" target="_blank" rel="noopener">官网下载页</a>（Windows 在官网下；安卓/iOS 在应用商店搜 OpenVPN Connect）。</p>
 <ol><li>安装官方 OpenVPN Connect，把 .ovpn 传到设备后在 App 里导入配置文件。</li><li>提示账号时填 vpn / vpn。</li><li>点连接并允许 VPN 权限，等 Connected。</li><li>同样查出口 IP、测普通站和 AI 站；不通就断开换下一个。手机一次只能开一个 VPN，其他代理 App 先关。</li></ol>
+<p>手机上下载文件难找时：每行「复制链接」或上方「复制打包链接」可复制下载 URL，粘贴到浏览器打开即可下载（安卓版下载会存到「下载/HomeIPHunter」目录并提示路径）；也可把链接粘贴到支持 URL 导入的客户端。</p>
 <p>判定标准：显示已连接不算通，必须出口 IP 变了 + 普通站能开。连上无流量直接换节点，不要死磕同一台。</p>
 </details>
 <div id="toast"></div>
@@ -56,6 +61,31 @@ function toast(msg, ms, isErr){
   if(ms>0){ toastTimer=setTimeout(function(){ t.style.display='none'; toastTimer=null; }, ms); }
 }
 function toastHold(msg){ toast(msg, 0, false); }
+// copyText 复制文本到剪贴板：优先 Clipboard API，安卓 WebView 不支持时回退临时 textarea。
+function copyText(text){
+  function fallback(){
+    var ta=document.createElement('textarea');
+    ta.value=text;
+    ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    var ok=false;
+    try{ ok=document.execCommand('copy'); }catch(e){ ok=false; }
+    ta.remove();
+    toast(ok ? '链接已复制' : '复制失败，请长按下方链接手动复制', 3000, !ok);
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ toast('链接已复制', 3000); }).catch(fallback);
+  } else { fallback(); }
+}
+function zipUrl(){
+  var cc=document.getElementById('cc').value, proto=document.getElementById('proto').value;
+  return location.origin+'/api/zip?topN=6&cc='+encodeURIComponent(cc)+'&proto='+encodeURIComponent(proto)+'&residential=1';
+}
+function updateZipUrl(){
+  var el=document.getElementById('zipUrl');
+  if(el) el.textContent='打包链接：'+zipUrl();
+}
 // shortErr 把过长的错误原文截成「源名开头…原因尾巴」，状态行红字用；toast 只用短句不用它。
 function shortErr(s){
   s=String(s==null?'':s);
@@ -108,7 +138,7 @@ function loadNodes(){
     document.getElementById('status').innerHTML=stHtml;
     var html='';
     d.nodes.forEach(function(n){
-      var dl = n.hasConfig ? '<a href="/api/ovpn?id='+n.id+'">下载 .ovpn</a> · <a href="/api/ovpn?id='+n.id+'&orig=1">原版</a>' : '—';
+      var dl = n.hasConfig ? '<a href="/api/ovpn?id='+n.id+'">下载 .ovpn</a> · <a href="/api/ovpn?id='+n.id+'&orig=1">原版</a> <button class="copybtn" data-copy="'+esc(location.origin+'/api/ovpn?id='+n.id)+'">复制链接</button>' : '—';
       html += '<tr><td>'+n.id+'</td><td>'+esc(n.country)+'</td><td>'+esc(n.host)+'<br>'+esc(n.ip)+'</td><td>'+esc(n.operator)+'</td><td>'+n.ping+'ms</td><td>'+n.sessions+'</td><td>'+n.uptimeDays.toFixed(1)+'</td><td>'+esc(n.proto)+':'+n.port+'</td><td>'+esc(reachText(n.reach))+'</td><td>'+dl+'</td></tr>';
     });
     document.getElementById('rows').innerHTML = html || '<tr><td colspan="10">没有符合条件的节点，换个筛选试试。</td></tr>';
@@ -164,25 +194,30 @@ btnZip.onclick = function(){
       return null;
     }
     var url='/api/zip?topN=6&cc='+encodeURIComponent(cc)+'&proto='+encodeURIComponent(proto)+'&residential=1';
-    return fetch(url).then(function(r){
-      if(!r.ok){ return r.text().then(function(tx){ throw new Error(tx||('HTTP '+r.status)); }); }
-      return r.blob();
-    }).then(function(blob){
-      var a=document.createElement('a');
-      a.href=URL.createObjectURL(blob);
-      a.download='HomeIPHunter-ovpn.zip';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000);
-      setBusy(btnZip, false);
-      toast('打包完成，开始下载（共 6 个节点）', 5000);
-    });
+    // 用普通链接触发下载（不用 blob）：安卓 WebView 的 DownloadListener 才能拦截落盘到「下载/HomeIPHunter」，
+    // 桌面浏览器收到附件响应也不会跳页，toast 仍可见。
+    var a=document.createElement('a');
+    a.href=url;
+    a.download='HomeIPHunter-ovpn.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setBusy(btnZip, false);
+    toast('打包完成，开始下载（共 6 个节点）', 5000);
+    return null;
   }).catch(function(e){
     setBusy(btnZip, false);
     toast('打包失败，请重试', 5000, true);
   });
 };
+document.getElementById('btnZipCopy').onclick = function(){ copyText(zipUrl()); };
+document.getElementById('rows').addEventListener('click', function(ev){
+  var b = ev.target && ev.target.closest ? ev.target.closest('[data-copy]') : null;
+  if(b) copyText(b.getAttribute('data-copy'));
+});
+document.getElementById('cc').addEventListener('change', updateZipUrl);
+document.getElementById('proto').addEventListener('change', updateZipUrl);
+updateZipUrl();
 document.getElementById('btnExit').onclick = function(){
   if(!exitArmed){ exitArmed=true; this.textContent='再点一次确认退出'; toast('再点一次「确认退出」才会关后台', 3000); return; }
   fetch('/api/exit',{method:'POST'}).then(function(){ document.body.innerHTML='<h3>后台已退出</h3><p>需要时重新双击程序即可。</p>'; });

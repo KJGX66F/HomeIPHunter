@@ -43,7 +43,7 @@ import java.net.URL;
 /**
  * 家宽猎手 · 安卓原型壳（管线抄 FreeNodePanel）
  * 职责：拉前台服务 PanelService、WebView 显示 8766 面板、
- * 拦截 .ovpn/zip 下载存到系统「下载」目录。
+ * 拦截 .ovpn/zip 下载存到系统「下载/HomeIPHunter」目录并提示路径。
  * 配 WebChromeClient（FreeNodePanel issue #12 教训），面板 JS 本身不用 confirm/alert。
  */
 public class MainActivity extends Activity {
@@ -211,14 +211,16 @@ public class MainActivity extends Activity {
                         ContentValues cv = new ContentValues();
                         cv.put(MediaStore.Downloads.DISPLAY_NAME, fn);
                         cv.put(MediaStore.Downloads.MIME_TYPE, mime);
-                        cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                        cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/HomeIPHunter");
                         Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                         if (u == null) throw new Exception("无法写入下载目录");
                         out = getContentResolver().openOutputStream(u);
-                        where = "系统「下载」目录 / " + fn;
+                        where = "下载/HomeIPHunter/" + fn;
                     } else {
                         File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                         if (dir == null) dir = getFilesDir();
+                        dir = new File(dir, "HomeIPHunter");
+                        if (!dir.exists()) dir.mkdirs();
                         File f = new File(dir, fn);
                         out = new FileOutputStream(f);
                         where = f.getAbsolutePath();

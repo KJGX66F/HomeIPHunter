@@ -6,7 +6,7 @@ setlocal
 cd /d %~dp0
 rem Deliverable zip name carries the version to avoid duplicate downloads.
 rem Keep VERSION in sync with the version field in server.go (without -prototype).
-set VERSION=0.1.7
+set VERSION=0.1.8
 if not exist dist mkdir dist
 set CGO_ENABLED=0
 go build -trimpath -ldflags "-s -w -H windowsgui" -o "dist\HomeIPHunter.exe" .
