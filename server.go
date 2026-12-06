@@ -179,7 +179,7 @@ func serve(addr string) error {
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		st.mu.RLock()
 		defer st.mu.RUnlock()
-		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.3-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "error": st.err})
+		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.4-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "error": st.err})
 	})
 	mux.HandleFunc("/api/nodes", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

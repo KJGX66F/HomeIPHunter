@@ -5,10 +5,12 @@
 <style>
 body{font-family:system-ui,sans-serif;margin:16px;line-height:1.6;color:#222}
 button{padding:8px 14px;margin:4px;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
 select,input{padding:6px;margin:4px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 td,th{border:1px solid #ccc;padding:6px;text-align:left}
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:8px;display:none;z-index:9}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:8px;display:none;z-index:9;max-width:90%;text-align:center}
+#toast.err{background:#a00}
 .warn{background:#fff8e1;border:1px solid #e6c200;padding:10px;border-radius:8px}
 details{margin:12px 0}
 </style></head><body>
@@ -39,7 +41,22 @@ details{margin:12px 0}
 <div id="toast"></div>
 <script>
 var exitArmed = false;
-function toast(msg){ var t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(function(){t.style.display='none';},2600); }
+var toastTimer = null;
+function toast(msg, ms, isErr){
+  var t=document.getElementById('toast');
+  if(toastTimer){ clearTimeout(toastTimer); toastTimer=null; }
+  t.textContent=msg;
+  t.className = isErr ? 'err' : '';
+  t.style.display='block';
+  if(ms===undefined) ms=3000;
+  if(ms>0){ toastTimer=setTimeout(function(){ t.style.display='none'; toastTimer=null; }, ms); }
+}
+function toastHold(msg){ toast(msg, 0, false); }
+function setBusy(btn, busy, busyText){
+  if(!btn.dataset.origText) btn.dataset.origText = btn.textContent;
+  btn.disabled = busy;
+  btn.textContent = busy ? busyText : btn.dataset.origText;
+}
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 function reachText(r){ return {'handshake-ok':'已握手','tcp-ok':'端口通未握手','no-response':'未测出','tcp-fail':'测不通','udp-untested':'未测','no-config':'无配置','untested':'未测'}[r]||r; }
 function ageText(sec){ sec=sec||0; if(sec<60) return sec+'秒'; if(sec<3600) return Math.floor(sec/60)+'分钟'; return (sec/3600).toFixed(1)+'小时'; }
@@ -47,7 +64,7 @@ function loadNodes(){
   var cc=document.getElementById('cc').value, proto=document.getElementById('proto').value;
   var limit=document.getElementById('limit').value||30, resi=document.getElementById('resi').checked?'1':'';
   var q='/api/nodes?cc='+encodeURIComponent(cc)+'&proto='+encodeURIComponent(proto)+'&limit='+encodeURIComponent(limit)+'&residential='+resi;
-  fetch(q).then(function(r){return r.json();}).then(function(d){
+  return fetch(q).then(function(r){return r.json();}).then(function(d){
     var stHtml='共 '+d.total+' 个节点（带配置 '+(d.hasConfig||0)+' 个，已握手 '+(d.handshakeOk||0)+' 个，来源：'+esc(d.source)+(d.fromCache?'，缓存数据':'')+'，更新于 '+esc(d.updatedAt)+'，数据年龄 '+ageText(d.cacheAgeSec)+'）。当前显示 '+d.nodes.length+' 个（连通优先排序）。';
     if((d.cacheAgeSec||0)>1800){
       stHtml += '<br><span style="color:#b58900"><b>数据较旧，点「重新拉取列表」刷新</b></span>';
@@ -62,28 +79,81 @@ function loadNodes(){
       html += '<tr><td>'+n.id+'</td><td>'+esc(n.country)+'</td><td>'+esc(n.host)+'<br>'+esc(n.ip)+'</td><td>'+esc(n.operator)+'</td><td>'+n.ping+'ms</td><td>'+n.sessions+'</td><td>'+n.uptimeDays.toFixed(1)+'</td><td>'+esc(n.proto)+':'+n.port+'</td><td>'+esc(reachText(n.reach))+'</td><td>'+dl+'</td></tr>';
     });
     document.getElementById('rows').innerHTML = html || '<tr><td colspan="10">没有符合条件的节点，换个筛选试试。</td></tr>';
-  }).catch(function(e){ toast('加载失败：'+e); });
+    return d;
+  });
 }
-document.getElementById('btnFilter').onclick = loadNodes;
-document.getElementById('btnRefresh').onclick = function(){
-  toast('正在重新拉取列表…');
-  fetch('/api/refresh',{method:'POST'}).then(function(r){return r.json();}).then(function(d){ toast(d.ok?'刷新完成，共 '+d.total+' 个':'刷新失败：'+d.error); loadNodes(); setTimeout(loadNodes,6000); }).catch(function(e){ toast('刷新失败：'+e); });
+function autoLoad(){ loadNodes().catch(function(e){ toast('加载失败：'+e, 5000, true); }); }
+var btnFilter=document.getElementById('btnFilter');
+var btnRefresh=document.getElementById('btnRefresh');
+var btnZip=document.getElementById('btnZip');
+btnFilter.onclick = function(){
+  if(btnFilter.disabled) return;
+  setBusy(btnFilter, true, '筛选中…');
+  toastHold('正在筛选…');
+  loadNodes().then(function(d){
+    setBusy(btnFilter, false);
+    toast('筛选完成，显示 '+d.nodes.length+' 个', 3000);
+  }).catch(function(e){
+    setBusy(btnFilter, false);
+    toast('筛选失败：'+e, 5000, true);
+  });
 };
-document.getElementById('btnZip').onclick = function(){
-  var cc=document.getElementById('cc').value, proto=document.getElementById('proto').value;
-  fetch('/api/status').then(function(r){return r.json();}).then(function(d){
-    if(!d.hasConfig){
-      toast(d.error ? '拉源失败：'+d.error+'。先开代理再点「重新拉取列表」' : '还没有带配置的节点，请先点「重新拉取列表」等刷新完成');
+btnRefresh.onclick = function(){
+  if(btnRefresh.disabled) return;
+  setBusy(btnRefresh, true, '正在拉取…');
+  toastHold('正在重新拉取列表，请稍等…');
+  fetch('/api/refresh',{method:'POST'}).then(function(r){return r.json();}).then(function(d){
+    if(!d.ok){
+      setBusy(btnRefresh, false);
+      toast('拉取失败：'+(d.error||'未知错误')+'（当前共 '+(d.total||0)+' 个，可先用缓存数据）', 5000, true);
+      autoLoad();
       return;
     }
-    window.location = '/api/zip?topN=6&cc='+encodeURIComponent(cc)+'&proto='+encodeURIComponent(proto)+'&residential=1';
-    toast('正在打包下载…');
-  }).catch(function(e){ toast('检查状态失败：'+e); });
+    return loadNodes().then(function(nd){
+      setBusy(btnRefresh, false);
+      toast('拉取完成：共 '+nd.total+' 个，已握手 '+(nd.handshakeOk||0)+' 个（来源 '+nd.source+'）', 5000);
+      setTimeout(autoLoad,6000);
+    });
+  }).catch(function(e){
+    setBusy(btnRefresh, false);
+    toast('拉取失败：'+e, 5000, true);
+  });
+};
+btnZip.onclick = function(){
+  if(btnZip.disabled) return;
+  var cc=document.getElementById('cc').value, proto=document.getElementById('proto').value;
+  setBusy(btnZip, true, '打包中…');
+  toastHold('正在打包，请稍等…');
+  fetch('/api/status').then(function(r){return r.json();}).then(function(d){
+    if(!d.hasConfig){
+      setBusy(btnZip, false);
+      toast(d.error ? '拉源失败：'+d.error+'。先开代理再点「重新拉取列表」' : '还没有带配置的节点，请先点「重新拉取列表」等刷新完成', 5000, true);
+      return null;
+    }
+    var url='/api/zip?topN=6&cc='+encodeURIComponent(cc)+'&proto='+encodeURIComponent(proto)+'&residential=1';
+    return fetch(url).then(function(r){
+      if(!r.ok){ return r.text().then(function(tx){ throw new Error(tx||('HTTP '+r.status)); }); }
+      return r.blob();
+    }).then(function(blob){
+      var a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download='HomeIPHunter-ovpn.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000);
+      setBusy(btnZip, false);
+      toast('打包完成，开始下载（共 6 个节点）', 5000);
+    });
+  }).catch(function(e){
+    setBusy(btnZip, false);
+    toast('打包失败：'+e, 5000, true);
+  });
 };
 document.getElementById('btnExit').onclick = function(){
-  if(!exitArmed){ exitArmed=true; this.textContent='再点一次确认退出'; toast('再点一次「确认退出」才会关后台'); return; }
+  if(!exitArmed){ exitArmed=true; this.textContent='再点一次确认退出'; toast('再点一次「确认退出」才会关后台', 3000); return; }
   fetch('/api/exit',{method:'POST'}).then(function(){ document.body.innerHTML='<h3>后台已退出</h3><p>需要时重新双击程序即可。</p>'; });
 };
-loadNodes();
-setTimeout(loadNodes,8000);
+autoLoad();
+setTimeout(autoLoad,8000);
 </script></body></html>
