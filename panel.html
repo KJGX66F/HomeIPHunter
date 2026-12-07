@@ -16,6 +16,24 @@ details{margin:12px 0}
 details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea;border:1px solid #f5c6c0;border-radius:6px;padding:8px 12px}
 .copybtn{padding:2px 8px;margin:2px;font-size:12px}
 #zipUrl{color:#666;font-size:12px;word-break:break-all;margin:2px 4px}
+#cards{display:none}
+.node-card{border:1px solid #ccc;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.7}
+.node-card .t{font-weight:bold;font-size:15px}
+.node-card .row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.node-card .ok{color:#2e7d32;font-weight:bold}
+@media (max-width:720px){
+  body{margin:12px}
+  table{display:none}
+  #cards{display:block}
+  button{min-height:44px;font-size:15px;padding:10px 16px}
+  .copybtn{min-height:44px;font-size:14px;padding:8px 14px}
+  select,input{font-size:15px;min-height:40px}
+  #status{font-size:14px}
+  #zipUrl{font-size:14px}
+  #toast{font-size:15px;max-width:94%}
+  label{display:inline-block;margin:6px 0}
+  #autoExit{min-height:24px;min-width:24px}
+}
 </style></head><body>
 <h2>家宽猎手</h2>
 <p>免费家宽节点提取：自动筛 VPN Gate 疑似住宅节点，一键导出 .ovpn。</p>
@@ -37,6 +55,7 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <p id="zipUrl"></p>
 </div>
 <table><thead><tr><th>#</th><th>国家</th><th>节点 / IP</th><th>运营商</th><th>Ping*</th><th>在线</th><th>运行天数</th><th>协议</th><th>连通</th><th>下载</th></tr></thead><tbody id="rows"></tbody></table>
+<div id="cards"></div>
 <p>* Ping 为筑波测值。「已握手」只是 OpenVPN 协议层活着（收到服务端 Hard Reset 响应），不等于能转发流量；「未测出」可能是服务端要 tls-auth 静默丢弃探针，不要当死节点；最终以导入实测为准。列表按连通优先排序：已握手在前，端口通未握手/未测出其次，测不通靠后；状态行已握手数还在涨时，等几秒再点筛选或打包。</p>
 <details><summary>导入教程（点开看）</summary>
 <h4>路线 A：usque-app 链式代理（推荐，Windows + 安卓）</h4>
@@ -140,11 +159,14 @@ function loadNodes(){
     }
     document.getElementById('status').innerHTML=stHtml;
     var html='';
+    var cardsHtml='';
     d.nodes.forEach(function(n){
       var dl = n.hasConfig ? '<a href="/api/ovpn?id='+n.id+'">下载 .ovpn</a> · <a href="/api/ovpn?id='+n.id+'&orig=1">原版</a> <button class="copybtn" data-copy="'+esc(location.origin+'/api/ovpn?id='+n.id)+'">复制链接</button>' : '—';
       html += '<tr><td>'+n.id+'</td><td>'+esc(n.country)+'</td><td>'+esc(n.host)+'<br>'+esc(n.ip)+'</td><td>'+esc(n.operator)+'</td><td>'+n.ping+'ms</td><td>'+n.sessions+'</td><td>'+n.uptimeDays.toFixed(1)+'</td><td>'+esc(n.proto)+':'+n.port+'</td><td>'+esc(reachText(n.reach))+'</td><td>'+dl+'</td></tr>';
+      cardsHtml += '<div class="node-card"><div class="t">#'+n.id+' '+esc(n.country)+' · '+esc(n.host)+'</div><div class="row"><span>'+esc(n.ip)+'</span><span>'+esc(n.operator)+'</span></div><div class="row"><span>Ping '+n.ping+'ms</span><span>在线 '+n.sessions+'</span><span>运行 '+n.uptimeDays.toFixed(1)+' 天</span></div><div class="row"><span>'+esc(n.proto)+':'+n.port+'</span><span class="'+(n.reach==='handshake-ok'?'ok':'')+'">'+esc(reachText(n.reach))+'</span></div><div>'+dl+'</div></div>';
     });
     document.getElementById('rows').innerHTML = html || '<tr><td colspan="10">没有符合条件的节点，换个筛选试试。</td></tr>';
+    document.getElementById('cards').innerHTML = cardsHtml || '<div class="node-card">没有符合条件的节点，换个筛选试试。</div>';
     return d;
   });
 }
@@ -259,6 +281,10 @@ autoExitBox.addEventListener('change', function(){
 });
 if(autoExitBox.checked) setAutoExit(true);
 document.getElementById('rows').addEventListener('click', function(ev){
+  var b = ev.target && ev.target.closest ? ev.target.closest('[data-copy]') : null;
+  if(b) copyText(b.getAttribute('data-copy'));
+});
+document.getElementById('cards').addEventListener('click', function(ev){
   var b = ev.target && ev.target.closest ? ev.target.closest('[data-copy]') : null;
   if(b) copyText(b.getAttribute('data-copy'));
 });
