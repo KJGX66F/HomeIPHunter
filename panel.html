@@ -72,6 +72,29 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <p>「关闭页面自动退出后台」开关：打开后关掉这个页面，后台约 90 秒后自动退出（刷新页面会恢复心跳，不会误退）；默认关闭，关页面后台照常运行。</p>
 <p>判定标准：显示已连接不算通，必须出口 IP 变了 + 普通站能开。连上无流量直接换节点，不要死磕同一台。</p>
 </details>
+
+<details><summary>更多家宽资源（freesub-v2 家宽专区 + 住宅代理试用通道）</summary>
+<h4>freesub-v2 家宽专区（免费订阅，量少但筛得严）</h4>
+<p>免费节点池里按真实出口 IP 筛出的家宽节点，Clash / v2rayN / sing-box 订阅现成，国内用 jsdelivr 链接直连。量很少（通常个位数），当补充用，别当主力。项目：<a href="https://github.com/cheshi888/freesub-v2" target="_blank" rel="noopener">github.com/cheshi888/freesub-v2</a></p>
+<ul>
+<li>家宽 Clash 订阅：https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential-clash.yaml</li>
+<li>家宽 v2rayN 订阅：https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential.txt</li>
+<li>家宽 sing-box 订阅：https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential-singbox.json</li>
+<li>疑似家宽（弱判定，可能混小型机房）：https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential-suspected.txt</li>
+</ul>
+<p><button id="btnFreeSub">加载 freesub-v2 家宽节点列表</button> <span id="freeSubStatus"></span></p>
+<div id="freeSubList"></div>
+<h4>付费住宅代理试用通道（真家宽，额度小）</h4>
+<p>免费节点不够用时，这几家有免费/低价试用。试用额度都很小，只够测能不能用；注册前看清条款，留意绑卡和自动续费，不用就取消。</p>
+<ul>
+<li><b>Astro</b>（astroproxy.com）：新用户 100MB 住宅/移动代理免费流量，优惠码 WELCOME，不用绑卡，需验证邮箱+手机号，端口有效期 1 个月。</li>
+<li><b>TrueProxies</b>（trueproxies.com）：注册验证邮箱后 1 小时免费试用（10Mbps 不限流量），不用绑卡，结束不自动扣费。</li>
+<li><b>Decodo</b>（decodo.com，原 Smartproxy）：3 天 100MB 住宅代理免费试用，需银行卡验证（不预扣），留意到期转付费。</li>
+<li><b>Webshare</b>（webshare.io）：注册送 10 个免费代理不用绑卡，但主要是机房 IP，不是真家宽，只适合练手。</li>
+<li><b>DataImpulse</b>（dataimpulse.com）：没有免费试用，$5/5GB 入门包永不过期、无需企业验证，算低价测试通道，不是免费。</li>
+</ul>
+<p>提醒：以上为第三方服务，本工具与它们无合作关系，价格和试用政策以官网为准；住宅代理同样不要登银行、支付等重要账号。</p>
+</details>
 <div id="toast"></div>
 <script>
 var exitArmed = false;
@@ -300,4 +323,30 @@ document.getElementById('btnExit').onclick = function(){
 };
 autoLoad();
 setTimeout(autoLoad,8000);
+
+var btnFreeSub=document.getElementById('btnFreeSub');
+if(btnFreeSub){ btnFreeSub.onclick=function(){
+  var st=document.getElementById('freeSubStatus'), box=document.getElementById('freeSubList');
+  st.textContent='正在加载…';
+  fetch('/api/freesub').then(function(r){return r.json();}).then(function(d){
+    if(d.error){ st.textContent='加载失败：'+d.error; return; }
+    st.textContent='共 '+d.total+' 个（严格家宽在前，疑似家宽标注）';
+    box.innerHTML='';
+    var table=document.createElement('table');
+    table.innerHTML='<tr><th>#</th><th>节点名称</th><th>协议</th><th>服务器</th><th>类型</th><th>操作</th></tr>';
+    d.nodes.forEach(function(n,i){
+      var tr=document.createElement('tr');
+      [String(i+1), n.name, n.protocol, n.server||'-', n.suspect?'疑似家宽':'家宽'].forEach(function(v){
+        var td=document.createElement('td'); td.textContent=v; tr.appendChild(td);
+      });
+      var td=document.createElement('td');
+      var btn=document.createElement('button');
+      btn.textContent='复制节点链接';
+      btn.onclick=function(){ copyText(n.link); };
+      td.appendChild(btn); tr.appendChild(td);
+      table.appendChild(tr);
+    });
+    box.appendChild(table);
+  }).catch(function(e){ st.textContent='加载失败：'+e; });
+}; }
 </script></body></html>

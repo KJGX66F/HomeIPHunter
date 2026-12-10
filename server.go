@@ -270,7 +270,7 @@ func serve(addr string) error {
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		st.mu.RLock()
 		defer st.mu.RUnlock()
-		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.17-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "dns": dnsStatusLine(), "autoExit": func() bool { hbMu.Lock(); defer hbMu.Unlock(); return hbEnabled }(), "error": st.err})
+		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.18-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "dns": dnsStatusLine(), "autoExit": func() bool { hbMu.Lock(); defer hbMu.Unlock(); return hbEnabled }(), "error": st.err})
 	})
 	mux.HandleFunc("/api/nodes", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -284,6 +284,7 @@ func serve(addr string) error {
 		st.mu.RUnlock()
 		writeJSON(w, map[string]interface{}{"total": total, "hasConfig": hasCfg, "tcpOk": tcpOk, "handshakeOk": hsOk, "source": src, "updatedAt": upd, "cacheAgeSec": age, "fromCache": fromCache, "error": errStr, "nodes": nodes})
 	})
+	mux.HandleFunc("/api/freesub", freeSubHandler)
 	mux.HandleFunc("/api/refresh", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
 			http.Error(w, "POST only", 405)
