@@ -89,23 +89,23 @@ func TestAutoExitHeartbeat(t *testing.T) {
 		t.Error("autoExit off should never exit")
 	}
 
-	// 开关开：5 秒内不退，超过约 5 秒退
+	// 开关开：90 秒内不退，超过约 90 秒退
 	recordHeartbeat(true, t0)
-	if shouldAutoExit(t0.Add(4 * time.Second)) {
+	if shouldAutoExit(t0.Add(89 * time.Second)) {
 		t.Error("within timeout should not exit")
 	}
-	if !shouldAutoExit(t0.Add(6 * time.Second)) {
+	if !shouldAutoExit(t0.Add(91 * time.Second)) {
 		t.Error("past timeout should exit")
 	}
 
 	// 刷新恢复心跳：新心跳后不再退
-	recordHeartbeat(true, t0.Add(6*time.Second))
-	if shouldAutoExit(t0.Add(7 * time.Second)) {
+	recordHeartbeat(true, t0.Add(91*time.Second))
+	if shouldAutoExit(t0.Add(92 * time.Second)) {
 		t.Error("heartbeat resumed (refresh) should not exit")
 	}
 
 	// 关开关后不退
-	recordHeartbeat(false, t0.Add(7*time.Second))
+	recordHeartbeat(false, t0.Add(92*time.Second))
 	if shouldAutoExit(t0.Add(time.Hour)) {
 		t.Error("turned off should not exit")
 	}
@@ -124,7 +124,7 @@ func TestAutoExitWatcherUsesInjectedExit(t *testing.T) {
 
 	recordHeartbeat(true, now)
 	go heartbeatWatcher()
-	now = now.Add(10 * time.Second) // 模拟心跳停了 10 秒
+	now = now.Add(100 * time.Second) // 模拟心跳停了 100 秒
 
 	select {
 	case <-exited:

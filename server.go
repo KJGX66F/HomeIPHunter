@@ -65,12 +65,15 @@ func clearStore() {
 // --- 关闭页面自动退出（心跳） ---
 // 面板开关打开时每 2 秒发一次心跳；服务端记录最后心跳，
 // 超过 hbTimeout 没心跳就退出。刷新页面时新页面几秒内恢复心跳，不会误退。
+// hbTimeout 取 90 秒：浏览器把切到后台的页面定时器节流到约 1 分钟才跳一次，
+// 5 秒超时会被误判为页面已关（0.1.16 实测：切后台后点筛选报「筛选失败」）；
+// 90 秒能容下后台节流的最长心跳间隔，关页面后最多 90 秒退出。
 var (
 	hbMu       sync.Mutex
 	hbEnabled  bool
 	hbSeen     bool
 	hbLast     time.Time
-	hbTimeout  = 5 * time.Second
+	hbTimeout  = 90 * time.Second
 	hbNow      = time.Now
 	exitProcess = func() { os.Exit(0) }
 )
@@ -267,7 +270,7 @@ func serve(addr string) error {
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		st.mu.RLock()
 		defer st.mu.RUnlock()
-		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.16-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "dns": dnsStatusLine(), "autoExit": func() bool { hbMu.Lock(); defer hbMu.Unlock(); return hbEnabled }(), "error": st.err})
+		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.17-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "dns": dnsStatusLine(), "autoExit": func() bool { hbMu.Lock(); defer hbMu.Unlock(); return hbEnabled }(), "error": st.err})
 	})
 	mux.HandleFunc("/api/nodes", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

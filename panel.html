@@ -40,6 +40,7 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <p>免费家宽节点提取：自动筛 VPN Gate 疑似住宅节点，一键导出 .ovpn。</p>
 <p style="color:#666;font-size:13px;margin:4px 0">本工具开源免费，仅供学习测试，禁止商业使用（出售/收费部署/广告变现）。源码：<a href="https://github.com/KJGX66F/HomeIPHunter" target="_blank" rel="noopener">GitHub</a></p>
 <p><b>三步：</b>① 等列表刷新完、状态行「已握手」数稳定 ② 选国家，点「一键打包能连通的前 6 个」 ③ 按下面教程导入 usque-app（推荐，手机电脑都能用）。</p>
+<p>📺 <a href="https://www.youtube.com/watch?v=KiwIWhKgoAs" target="_blank" rel="noopener"><b>视频教程：家宽猎手使用教程（YouTube）</b></a>，跟着视频一步步来。</p>
 <div class="warn"><b>先看提醒：</b>VPN Gate 是志愿者免费节点，约四成握手失败、连上无流量很常见，连不上就换下一个；服务端保留约 2 周日志，没有断线保护（kill switch），<b>不要登银行、支付和重要账号</b>。Ping 是日本筑波测的，不是你家宽实测；「疑似住宅」只是主机名推断，不保证真家宽。</div>
 <p id="status">正在加载…</p>
 <div>
@@ -52,13 +53,14 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <button id="btnZip">一键打包能连通的前 6 个</button>
 <button id="btnClear">清除列表</button>
 <button id="btnExit">退出后台</button>
-<label title="打开后关掉这个页面，后台约 5 秒后自动退出；刷新页面不会误退"><input id="autoExit" type="checkbox"> 关闭页面自动退出后台</label>
+<label title="打开后关掉这个页面，后台约 90 秒后自动退出；刷新页面不会误退"><input id="autoExit" type="checkbox"> 关闭页面自动退出后台</label>
 <p id="zipUrl"></p>
 </div>
 <table><thead><tr><th>#</th><th>国家</th><th>节点 / IP</th><th>运营商</th><th>Ping*</th><th>在线</th><th>运行天数</th><th>协议</th><th>连通</th><th>下载</th></tr></thead><tbody id="rows"></tbody></table>
 <div id="cards"></div>
 <p>* Ping 为筑波测值。「已握手」只是 OpenVPN 协议层活着（收到服务端 Hard Reset 响应），不等于能转发流量；「未测出」可能是服务端要 tls-auth 静默丢弃探针，不要当死节点；最终以导入实测为准。列表按连通优先排序：已握手在前，端口通未握手/未测出其次，测不通靠后；状态行已握手数还在涨时，等几秒再点筛选或打包。</p>
 <details><summary>导入教程（点开看）</summary>
+<p>📺 先看视频教程：<a href="https://www.youtube.com/watch?v=KiwIWhKgoAs" target="_blank" rel="noopener">https://www.youtube.com/watch?v=KiwIWhKgoAs</a></p>
 <h4>路线 A：usque-app 链式代理（推荐，Windows + 安卓）</h4>
 <p>下载 usque-app：<a href="https://github.com/GeorgeXie2333/usque-app/releases" target="_blank" rel="noopener">GitHub 发布页</a>（Windows 下 windows-x64 的 exe，安卓下 APK；日常用正式版，测端点订阅可用 beta）。手机和电脑都走这条：先连 WARP，再链式出口到家宽节点，国内也能用。</p>
 <ol><li>先关链式代理，确认 WARP 本身能打开普通网站（手机端同样先确认 WARP 能连上）。</li><li>链式代理 → OpenVPN → 导入文件，选下载的 .ovpn（优先非 .orig 版；zip 先解压）。</li><li>打开启用开关 → 应用，等显示已连接。</li><li>查出口 IP 变没变，再测普通站和 AI 站；30 秒不通就换下一个。</li></ol>
@@ -67,7 +69,7 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <p>下载 OpenVPN Connect：<a href="http://openvpn.net/client/" target="_blank" rel="noopener">官网下载页</a>（Windows 在官网下；安卓/iOS 在应用商店搜 OpenVPN Connect）。</p>
 <ol><li>安装官方 OpenVPN Connect，把 .ovpn 传到设备后在 App 里导入配置文件。</li><li>提示账号时填 vpn / vpn。</li><li>点连接并允许 VPN 权限，等 Connected。</li><li>同样查出口 IP、测普通站和 AI 站；不通就断开换下一个。手机一次只能开一个 VPN，其他代理 App 先关。</li></ol>
 <p>手机上下载文件难找时：每行「复制链接」可复制下载 URL，上方「打包链接」原文也可长按复制，粘贴到浏览器打开即可下载（安卓版下载会存到「下载/HomeIPHunter」目录并提示路径）；也可把链接粘贴到支持 URL 导入的客户端。</p>
-<p>「关闭页面自动退出后台」开关：打开后关掉这个页面，后台约 5 秒后自动退出（刷新页面会恢复心跳，不会误退）；默认关闭，关页面后台照常运行。</p>
+<p>「关闭页面自动退出后台」开关：打开后关掉这个页面，后台约 90 秒后自动退出（刷新页面会恢复心跳，不会误退）；默认关闭，关页面后台照常运行。</p>
 <p>判定标准：显示已连接不算通，必须出口 IP 变了 + 普通站能开。连上无流量直接换节点，不要死磕同一台。</p>
 </details>
 <div id="toast"></div>
@@ -262,7 +264,7 @@ document.getElementById('btnClear').onclick = function(){
     toast('清除失败，请重试', 5000, true);
   });
 };
-// 关闭页面自动退出：开关存 localStorage；打开时每 2 秒发心跳，服务端约 5 秒没心跳就退出。
+// 关闭页面自动退出：开关存 localStorage；打开时每 2 秒发心跳，服务端约 90 秒没心跳就退出。
 // 刷新页面时新页面会恢复心跳，不会误退；关掉页面/浏览器后心跳停止，后台自动退出。
 var hbTimer = null;
 function sendHeartbeat(on){
@@ -278,7 +280,7 @@ var autoExitBox = document.getElementById('autoExit');
 try{ autoExitBox.checked = localStorage.getItem('fvgAutoExit') === '1'; }catch(e){}
 autoExitBox.addEventListener('change', function(){
   setAutoExit(autoExitBox.checked);
-  toast(autoExitBox.checked ? '已开启：关掉页面约 5 秒后后台自动退出（刷新不误退）' : '已关闭：关页面后台照常运行', 3000);
+  toast(autoExitBox.checked ? '已开启：关掉页面约 90 秒后后台自动退出（刷新不误退）' : '已关闭：关页面后台照常运行', 3000);
 });
 if(autoExitBox.checked) setAutoExit(true);
 document.getElementById('rows').addEventListener('click', function(ev){
