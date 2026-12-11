@@ -18,6 +18,10 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 .copybtn{padding:2px 8px;margin:2px;font-size:12px}
 #zipUrl{color:#666;font-size:12px;word-break:break-all;margin:2px 4px}
 #cards{display:none}
+.keep-table{display:table;font-size:13px}
+.keep-table td,.keep-table th{white-space:nowrap}
+.keep-table td:nth-child(2){white-space:normal;min-width:150px}
+.table-wrap{overflow-x:auto}
 .node-card{border:1px solid #ccc;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.7}
 .node-card .t{font-weight:bold;font-size:15px}
 .node-card .row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -25,6 +29,9 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 @media (max-width:720px){
   body{margin:12px}
   table{display:none}
+  table.keep-table{display:table;font-size:13px}
+.keep-table td,.keep-table th{white-space:nowrap}
+.keep-table td:nth-child(2){white-space:normal;min-width:150px}
   #cards{display:block}
   button{min-height:44px;font-size:15px;padding:10px 16px}
   .copybtn{min-height:44px;font-size:14px;padding:8px 14px}
@@ -44,7 +51,7 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 <div class="warn"><b>先看提醒：</b>VPN Gate 是志愿者免费节点，约四成握手失败、连上无流量很常见，连不上就换下一个；服务端保留约 2 周日志，没有断线保护（kill switch），<b>不要登银行、支付和重要账号</b>。Ping 是日本筑波测的，不是你家宽实测；「疑似住宅」只是主机名推断，不保证真家宽。</div>
 <p id="status">正在加载…</p>
 <div>
-<label>国家 <select id="cc"><option value="">全部</option><option>JP</option><option>US</option><option>KR</option><option>TW</option><option>SG</option></select></label>
+<label>国家 <select id="cc"><option value="">全部（每国保底）</option><option>JP</option><option>US</option><option>KR</option><option>TW</option><option>SG</option><option>AU</option><option>CA</option><option>GB</option><option>DE</option><option>FR</option><option>NL</option></select></label>
 <label>协议 <select id="proto"><option value="">全部</option><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
 <label>数量 <input id="limit" type="number" value="30" min="1" max="200" style="width:70px"></label>
 <label><input id="resi" type="checkbox" checked> 只看疑似住宅</label>
@@ -75,7 +82,7 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 
 <details><summary>更多家宽资源（freesub-v2 家宽专区 + 住宅代理试用通道）</summary>
 <h4>freesub-v2 家宽专区（免费订阅，量少但筛得严）</h4>
-<p>免费节点池里按真实出口 IP 筛出的家宽节点，Clash / v2rayN / sing-box 订阅现成，国内用 jsdelivr 链接直连。量很少（通常个位数），当补充用，别当主力。项目：<a href="https://github.com/cheshi888/freesub-v2" target="_blank" rel="noopener">github.com/cheshi888/freesub-v2</a></p>
+<p>免费节点池里按真实出口 IP 筛出的家宽节点，已合并 freesub-v2 与 cncabc/freesub 两个池子（表格「来源」列标注），Clash / v2rayN / sing-box 订阅现成，国内用 jsdelivr 链接直连。量很少（通常个位数），当补充用，别当主力。项目：<a href="https://github.com/cheshi888/freesub-v2" target="_blank" rel="noopener">github.com/cheshi888/freesub-v2</a></p>
 <ul>
 <li>家宽 Clash 订阅：https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential-clash.yaml</li>
 <li>家宽 v2rayN 订阅：https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential.txt</li>
@@ -84,6 +91,10 @@ details summary{color:#d32f2f;font-weight:bold;cursor:pointer;background:#fdecea
 </ul>
 <p><button id="btnFreeSub">加载 freesub-v2 家宽节点列表</button> <span id="freeSubStatus"></span></p>
 <div id="freeSubList"></div>
+<h4>SOLProxy 免费住宅 HTTP 代理（量大，但安全等级低）</h4>
+<p>每分钟测活的免费住宅 IP 列表（通常 200+ 个），格式 ip:port，填到浏览器/软件的 HTTP 代理里用。<b>警告：这是开放代理，多半是别人没关好的设备，运营者能看到流量——只能测速、查资料，绝不能登录任何账号。</b>项目：<a href="https://github.com/solproxy/sol-free-proxy-list" target="_blank" rel="noopener">github.com/solproxy/sol-free-proxy-list</a></p>
+<p><button id="btnSol">加载 SOLProxy 住宅代理列表</button> <span id="solStatus"></span></p>
+<div id="solList"></div>
 <h4>付费住宅代理试用通道（真家宽，额度小）</h4>
 <p>免费节点不够用时，这几家有免费/低价试用。试用额度都很小，只够测能不能用；注册前看清条款，留意绑卡和自动续费，不用就取消。</p>
 <ul>
@@ -155,11 +166,25 @@ function syncRefreshBtn(total){
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 function reachText(r){ return {'handshake-ok':'已握手','tcp-ok':'端口通未握手','no-response':'未测出','tcp-fail':'测不通','udp-untested':'未测','no-config':'无配置','untested':'未测'}[r]||r; }
 function ageText(sec){ sec=sec||0; if(sec<60) return sec+'秒'; if(sec<3600) return Math.floor(sec/60)+'分钟'; return (sec/3600).toFixed(1)+'小时'; }
+// updateCountries 按当前池子动态生成国家下拉框（带疑似住宅数量），保留已选国家。
+function updateCountries(countries){
+  if(!countries || !countries.length) return;
+  var sel=document.getElementById('cc');
+  var cur=sel.value;
+  var html='<option value="">全部（每国保底）</option>';
+  countries.forEach(function(c){
+    html += '<option value="'+esc(c.cc)+'">'+esc(c.cc)+' '+esc(c.name)+'（疑似住宅 '+c.residential+'）</option>';
+  });
+  sel.innerHTML=html;
+  sel.value=cur;
+  if(sel.value!==cur) sel.value='';
+}
 function loadNodes(){
   var cc=document.getElementById('cc').value, proto=document.getElementById('proto').value;
   var limit=document.getElementById('limit').value||30, resi=document.getElementById('resi').checked?'1':'';
   var q='/api/nodes?cc='+encodeURIComponent(cc)+'&proto='+encodeURIComponent(proto)+'&limit='+encodeURIComponent(limit)+'&residential='+resi;
   return fetch(q).then(function(r){return r.json();}).then(function(d){
+    updateCountries(d.countries);
     syncRefreshBtn(d.total);
     var btnName=refreshBtnName(d.total);
     var stHtml;
@@ -332,11 +357,12 @@ if(btnFreeSub){ btnFreeSub.onclick=function(){
     if(d.error){ st.textContent='加载失败：'+d.error; return; }
     st.textContent='共 '+d.total+' 个（严格家宽在前，疑似家宽标注）';
     box.innerHTML='';
-    var table=document.createElement('table');
-    table.innerHTML='<tr><th>#</th><th>节点名称</th><th>协议</th><th>服务器</th><th>类型</th><th>操作</th></tr>';
-    d.nodes.forEach(function(n,i){
+    var wrap=document.createElement('div'); wrap.className='table-wrap';
+    var table=document.createElement('table'); table.className='keep-table';
+    table.innerHTML='<colgroup><col style="width:36px"><col style="width:190px"><col style="width:64px"><col style="width:170px"><col style="width:64px"><col style="width:110px"><col style="width:110px"></colgroup><tr><th>#</th><th>节点名称</th><th>协议</th><th>服务器</th><th>类型</th><th>来源</th><th>操作</th></tr>';
+    (d.nodes||[]).forEach(function(n,i){
       var tr=document.createElement('tr');
-      [String(i+1), n.name, n.protocol, n.server||'-', n.suspect?'疑似家宽':'家宽'].forEach(function(v){
+      [String(i+1), n.name, n.protocol, n.server||'-', n.suspect?'疑似家宽':'家宽', n.source||'-'].forEach(function(v){
         var td=document.createElement('td'); td.textContent=v; tr.appendChild(td);
       });
       var td=document.createElement('td');
@@ -346,7 +372,33 @@ if(btnFreeSub){ btnFreeSub.onclick=function(){
       td.appendChild(btn); tr.appendChild(td);
       table.appendChild(tr);
     });
-    box.appendChild(table);
+    wrap.appendChild(table); box.appendChild(wrap);
+  }).catch(function(e){ st.textContent='加载失败：'+e; });
+}; }
+
+var btnSol=document.getElementById('btnSol');
+if(btnSol){ btnSol.onclick=function(){
+  var st=document.getElementById('solStatus'), box=document.getElementById('solList');
+  st.textContent='正在加载…';
+  fetch('/api/solproxy').then(function(r){return r.json();}).then(function(d){
+    if(d.error){ st.textContent='加载失败：'+d.error; return; }
+    st.textContent='共 '+d.total+' 个（按速度排序，每列 35 个；框右下角可拖动缩放）';
+    box.innerHTML='';
+    var grid=document.createElement('div');
+    grid.style.cssText='display:grid;grid-auto-flow:column;grid-template-rows:repeat(35,auto);grid-auto-columns:248px;gap:0;overflow:auto;resize:both;width:100%;height:620px;max-width:100%;border:1px solid #999;box-sizing:border-box;background:#fff;';
+    (d.proxies||[]).forEach(function(px,i){
+      var cell=document.createElement('div');
+      cell.style.cssText='white-space:nowrap;font-size:12.5px;font-family:Consolas,monospace;border-right:1px solid #ddd;border-bottom:1px solid #ddd;padding:3px 6px;display:flex;justify-content:space-between;align-items:center;box-sizing:border-box;overflow:hidden;min-width:0;';
+      var label=document.createElement('span');
+      label.textContent=(i+1)+'. '+px+' ';
+      var btn=document.createElement('button');
+      btn.textContent='复制';
+      btn.style.cssText='font-size:12px;padding:0 6px;';
+      btn.onclick=function(){ copyText(px); };
+      cell.appendChild(label); cell.appendChild(btn);
+      grid.appendChild(cell);
+    });
+    box.appendChild(grid);
   }).catch(function(e){ st.textContent='加载失败：'+e; });
 }; }
 </script></body></html>

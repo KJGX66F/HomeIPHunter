@@ -22,14 +22,17 @@ type freeSubNode struct {
 	Server   string `json:"server"`
 	Link     string `json:"link"`
 	Suspect  bool   `json:"suspect"` // 疑似家宽（弱判定）
+	Source   string `json:"source"`  // 来源池子
 }
 
 var freeSubSources = []struct {
 	url     string
 	suspect bool
+	source  string
 }{
-	{"https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential.txt", false},
-	{"https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential-suspected.txt", true},
+	{"https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential.txt", false, "freesub-v2"},
+	{"https://cdn.jsdelivr.net/gh/cheshi888/freesub-v2@main/output/residential-suspected.txt", true, "freesub-v2"},
+	{"https://cdn.jsdelivr.net/gh/cncabc-sketch/freesub@main/output/residential.txt", false, "cncabc/freesub"},
 }
 
 var (
@@ -39,7 +42,7 @@ var (
 )
 
 // parseFreeSub 解码 base64 订阅（也兼容明文一行一链接），解析节点名/协议/服务器。
-func parseFreeSub(body string, suspect bool) []freeSubNode {
+func parseFreeSub(body string, suspect bool, source string) []freeSubNode {
 	text := strings.TrimSpace(body)
 	if decoded, err := base64.StdEncoding.DecodeString(text); err == nil {
 		text = string(decoded)
@@ -84,7 +87,7 @@ func parseFreeSub(body string, suspect bool) []freeSubNode {
 				}
 			}
 		}
-		out = append(out, freeSubNode{Name: name, Protocol: proto, Server: server, Link: line, Suspect: suspect})
+		out = append(out, freeSubNode{Name: name, Protocol: proto, Server: server, Link: line, Suspect: suspect, Source: source})
 	}
 	return out
 }
@@ -110,7 +113,7 @@ func fetchFreeSub() ([]freeSubNode, error) {
 			lastErr = fmt.Errorf("%s HTTP %d", src.url, resp.StatusCode)
 			continue
 		}
-		all = append(all, parseFreeSub(string(body), src.suspect)...)
+		all = append(all, parseFreeSub(string(body), src.suspect, src.source)...)
 	}
 	if len(all) == 0 {
 		if freeSubCache != nil {
@@ -128,6 +131,9 @@ func fetchFreeSub() ([]freeSubNode, error) {
 
 func freeSubHandler(w http.ResponseWriter, r *http.Request) {
 	nodes, err := fetchFreeSub()
+	if nodes == nil {
+		nodes = []freeSubNode{}
+	}
 	if err != nil {
 		writeJSON(w, map[string]interface{}{"error": err.Error(), "nodes": []freeSubNode{}})
 		return
@@ -135,3 +141,40 @@ func freeSubHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{"nodes": nodes, "total": len(nodes)})
 }
 
+
+// SOLProxy 免费住宅 HTTP 代理列表（开放代理，安全等级低，仅测速/查资料）。
+var (
+	solMu       sync.Mutex
+	solCache    []string
+	solCachedAt time.Time
+)
+
+func solProxyHandler(w http.ResponseWriter, r *http.Request) {
+	solMu.Lock()
+	defer solMu.Unlock()
+	if solCache == nil || time.Since(solCachedAt) >= 10*time.Minute {
+		client := &http.Client{Timeout: 10 * time.Second}
+		resp, err := client.Get("https://cdn.jsdelivr.net/gh/solproxy/sol-free-proxy-list@main/residential.txt")
+		if err == nil {
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				var lines []string
+				for _, l := range strings.Split(string(body), "\n") {
+					if l = strings.TrimSpace(l); l != "" {
+						lines = append(lines, l)
+					}
+				}
+				if len(lines) > 0 {
+					solCache = lines
+					solCachedAt = time.Now()
+				}
+			}
+		}
+	}
+	if solCache == nil {
+		writeJSON(w, map[string]interface{}{"error": "SOLProxy 列表拉取失败，稍后再试", "proxies": []string{}})
+		return
+	}
+	writeJSON(w, map[string]interface{}{"proxies": solCache, "total": len(solCache)})
+}

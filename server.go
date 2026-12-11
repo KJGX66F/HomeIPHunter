@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -233,11 +234,91 @@ func filtered(cc, proto string, residential bool, limit int) []Node {
 	// 避免先截断把排在后面的 tcp-ok 节点漏掉。
 	sortNodes(out)
 	if limit > 0 && len(out) > limit {
-		out = out[:limit]
+		if cc == "" {
+			// 全部国家时每国保底：先给每个国家留它排序最靠前的 1 个，
+			// 再按原排序补满，避免 JP 节点占满前排、AU/CA 等稀有国家看不到。
+			// 选中后仍按原排序展示，连通优先顺序不变。
+			out = diversifyByCountry(out, limit)
+		} else {
+			out = out[:limit]
+		}
 	}
 	if out == nil {
 		out = []Node{}
 	}
+	return out
+}
+
+// diversifyByCountry 从已排序列表里选 limit 个：每国最优 1 个先入选，
+// 其余名额按原排序补满，最后按原排序返回。
+func diversifyByCountry(sorted []Node, limit int) []Node {
+	if limit <= 0 || len(sorted) <= limit {
+		return sorted
+	}
+	picked := make(map[int]bool, limit)
+	seenCountry := make(map[string]bool)
+	for _, n := range sorted {
+		if len(picked) >= limit {
+			break
+		}
+		if !seenCountry[n.Country] {
+			seenCountry[n.Country] = true
+			picked[n.ID] = true
+		}
+	}
+	for _, n := range sorted {
+		if len(picked) >= limit {
+			break
+		}
+		picked[n.ID] = true
+	}
+	out := make([]Node, 0, limit)
+	for _, n := range sorted {
+		if picked[n.ID] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+type countryStat struct {
+	CC          string `json:"cc"`
+	Name        string `json:"name"`
+	Total       int    `json:"total"`
+	Residential int    `json:"residential"`
+}
+
+// countryStats 汇总当前池子里每个国家的节点数（不含官方大学集群），
+// 面板国家下拉框据此动态生成，不再写死 JP/US/KR/TW/SG。
+func countryStats(nodes []Node) []countryStat {
+	byCC := make(map[string]*countryStat)
+	for _, n := range nodes {
+		if n.Class == "datacenter" || n.Country == "" {
+			continue
+		}
+		s, ok := byCC[n.Country]
+		if !ok {
+			s = &countryStat{CC: n.Country, Name: n.CountryName}
+			byCC[n.Country] = s
+		}
+		s.Total++
+		if n.Class == "residential" {
+			s.Residential++
+		}
+	}
+	out := make([]countryStat, 0, len(byCC))
+	for _, s := range byCC {
+		out = append(out, *s)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if countryRank(out[i].CC) != countryRank(out[j].CC) {
+			return countryRank(out[i].CC) < countryRank(out[j].CC)
+		}
+		if out[i].Residential != out[j].Residential {
+			return out[i].Residential > out[j].Residential
+		}
+		return out[i].CC < out[j].CC
+	})
 	return out
 }
 
@@ -270,7 +351,7 @@ func serve(addr string) error {
 	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
 		st.mu.RLock()
 		defer st.mu.RUnlock()
-		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.18-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "dns": dnsStatusLine(), "autoExit": func() bool { hbMu.Lock(); defer hbMu.Unlock(); return hbEnabled }(), "error": st.err})
+		writeJSON(w, map[string]interface{}{"app": "HomeIPHunter", "version": "0.1.19-prototype", "total": len(st.nodes), "hasConfig": countHasConfig(st.nodes), "tcpOk": countTcpOK(st.nodes), "handshakeOk": countHandshakeOK(st.nodes), "source": st.source, "updatedAt": st.updatedAt.Format("2006-01-02 15:04:05"), "cacheAgeSec": cacheAgeSec(st.updatedAt, time.Now()), "fromCache": st.fromCache, "dns": dnsStatusLine(), "autoExit": func() bool { hbMu.Lock(); defer hbMu.Unlock(); return hbEnabled }(), "error": st.err})
 	})
 	mux.HandleFunc("/api/nodes", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -281,10 +362,12 @@ func serve(addr string) error {
 		nodes := filtered(strings.ToUpper(q.Get("cc")), strings.ToLower(q.Get("proto")), q.Get("residential") == "1", limit)
 		st.mu.RLock()
 		total, src, upd, errStr, hasCfg, tcpOk, hsOk, age, fromCache := len(st.nodes), st.source, st.updatedAt.Format("2006-01-02 15:04:05"), st.err, countHasConfig(st.nodes), countTcpOK(st.nodes), countHandshakeOK(st.nodes), cacheAgeSec(st.updatedAt, time.Now()), st.fromCache
+		countries := countryStats(st.nodes)
 		st.mu.RUnlock()
-		writeJSON(w, map[string]interface{}{"total": total, "hasConfig": hasCfg, "tcpOk": tcpOk, "handshakeOk": hsOk, "source": src, "updatedAt": upd, "cacheAgeSec": age, "fromCache": fromCache, "error": errStr, "nodes": nodes})
+		writeJSON(w, map[string]interface{}{"total": total, "hasConfig": hasCfg, "tcpOk": tcpOk, "handshakeOk": hsOk, "source": src, "updatedAt": upd, "cacheAgeSec": age, "fromCache": fromCache, "error": errStr, "nodes": nodes, "countries": countries})
 	})
 	mux.HandleFunc("/api/freesub", freeSubHandler)
+	mux.HandleFunc("/api/solproxy", solProxyHandler)
 	mux.HandleFunc("/api/refresh", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
 			http.Error(w, "POST only", 405)
