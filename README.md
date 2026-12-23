@@ -85,3 +85,7 @@ VPN Gate 是志愿者免费节点：服务端保留约 2 周日志、无 kill sw
 ## 开源说明
 
 本项目免费开源，仅供学习测试，禁止商业使用（出售、收费部署、广告变现都算商用），详见 [LICENSE](LICENSE)。欢迎二次开发，二次开发同样须遵守非商业条款。
+
+## ⭐ Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=KJGX66F/HomeIPHunter&type=Date)](https://star-history.com/#KJGX66F/HomeIPHunter&Date)
